@@ -202,6 +202,9 @@ class Seg(val options: List<Opt>, val attach: Boolean = false)
 
 enum class Verdict { CORRECT, CLOSE, WRONG }
 
+/** A verdict plus an optional explanation shown under it. */
+data class Check(val verdict: Verdict, val note: String? = null)
+
 class Phrase(
     private val segs: List<Seg>,
     enVariants: List<String>,
@@ -242,29 +245,45 @@ class Phrase(
     private val jpLoose: Set<String> by lazy { jpStrict.map { Romaji.loose(it) }.toSet() }
     private val enNorm: Set<String> = enVariants.map { English.normalize(it) }.toSet()
 
-    fun checkJapanese(answer: String): Verdict {
+    fun checkJapanese(answer: String): Check {
         val c = Romaji.canonical(answer)
+        if (c.isEmpty()) return Check(Verdict.WRONG)
+        if (c in jpStrict) return Check(Verdict.CORRECT)
+        // これ/ここ and あれ/あそこ mix-ups: right idea, wrong kind of "this/that"
+        for ((expected, given, note) in swaps) {
+            if (jpStrict.any { expected in it && it.replace(expected, given) == c }) return Check(Verdict.CLOSE, note)
+        }
         return when {
-            c.isEmpty() -> Verdict.WRONG
-            c in jpStrict -> Verdict.CORRECT
-            Romaji.loose(c) in jpLoose -> Verdict.CLOSE
+            Romaji.loose(c) in jpLoose -> Check(Verdict.CLOSE)
             // one wrong, missing or extra syllable (e.g. すじき for すずき)
-            c.length >= 4 && jpStrict.any { English.distance(it, c) <= 1 } -> Verdict.CLOSE
-            c.length >= 4 && jpLoose.any { English.distance(it, Romaji.loose(c)) <= 1 } -> Verdict.CLOSE
-            else -> Verdict.WRONG
+            c.length >= 4 && jpStrict.any { English.distance(it, c) <= 1 } -> Check(Verdict.CLOSE)
+            c.length >= 4 && jpLoose.any { English.distance(it, Romaji.loose(c)) <= 1 } -> Check(Verdict.CLOSE)
+            else -> Check(Verdict.WRONG)
         }
     }
 
-    fun checkEnglish(answer: String): Verdict {
+    private companion object {
+        const val PLACE_KOKO = "これ = this thing, ここ = this place. A place is meant here, so ここ."
+        const val THING_KORE = "これ = this thing, ここ = this place. A thing is meant here, so これ."
+        const val PLACE_ASOKO = "あれ / それ = that thing, あそこ = that place over there. A place is meant here, so あそこ."
+        val swaps = listOf(
+            Triple("ここ", "これ", PLACE_KOKO),
+            Triple("これ", "ここ", THING_KORE),
+            Triple("あそこ", "あれ", PLACE_ASOKO),
+            Triple("あそこ", "それ", PLACE_ASOKO),
+        )
+    }
+
+    fun checkEnglish(answer: String): Check {
         val n = English.normalize(answer)
-        if (n.isEmpty()) return Verdict.WRONG
-        if (n in enNorm) return Verdict.CORRECT
+        if (n.isEmpty()) return Check(Verdict.WRONG)
+        if (n in enNorm) return Check(Verdict.CORRECT)
         val allowed = when {
             n.length >= 20 -> 2
             n.length >= 6 -> 1
             else -> 0
         }
-        return if (allowed > 0 && enNorm.any { English.distance(it, n) <= allowed }) Verdict.CLOSE else Verdict.WRONG
+        return Check(if (allowed > 0 && enNorm.any { English.distance(it, n) <= allowed }) Verdict.CLOSE else Verdict.WRONG)
     }
 }
 
@@ -384,11 +403,14 @@ object PhraseGenerator {
 
     private fun subjFriend(c: Ctx): Subj = if (chance(0.5) || c.has(V.no)) {
         Subj(
-            listOf(seg(V.watashi), seg(V.no, true), seg(V.tomodachi), WA),
+            listOf(alts(false, "わたしの" to "watashi no", "" to ""), seg(V.tomodachi), WA),
             listOf("my friend"), "is", listOf(V.watashi, V.no, V.tomodachi),
         )
     } else {
-        Subj(listOf(seg(V.tomodachi), WA), listOf("my friend", "the friend", "a friend", "friend"), "is", listOf(V.tomodachi))
+        Subj(
+            listOf(alts(false, "" to "", "わたしの" to "watashi no"), seg(V.tomodachi), WA),
+            listOf("my friend", "the friend", "a friend", "friend"), "is", listOf(V.tomodachi),
+        )
     }
 
     private fun subjPair(c: Ctx): Subj = if (chance(0.5) && !c.hasAny(V.names)) {
@@ -501,7 +523,7 @@ object PhraseGenerator {
             "owner" -> {
                 val t = c.pick(V.things)
                 val (oSeg, oEn, oWords) = when {
-                    c.has(V.tomodachi) -> Triple(listOf(seg(V.tomodachi)), listOf("my friend's", "a friend's", "the friend's"), listOf(V.tomodachi))
+                    c.has(V.tomodachi) -> Triple(listOf(alts(false, "" to "", "わたしの" to "watashi no"), seg(V.tomodachi)), listOf("my friend's", "a friend's", "the friend's"), listOf(V.tomodachi))
                     c.has(V.san) || (!c.has(V.watashi) && chance(0.35)) -> {
                         val n = V.names.random()
                         Triple(listOf(nameSeg(n)), n.en.map { "$it's" }, listOf(n, V.san))
@@ -574,35 +596,47 @@ object PhraseGenerator {
                     (if (polite) listOf(V.sumimasen) else emptyList()) + listOf(p, V.doko, V.ka, V.desu), true,
                 )
             }
+            // "The station is here" and "This (place) is the station" are accepted for both
+            // word orders: ここは えきです / えきは ここです.
             "here" -> Phrase(
                 listOf(seg(p), WA, seg(V.koko), DESU),
-                en(pEn, "is here") + en("here is", pEn) + en(pEn, "is right here"),
+                en(pEn, "is here") + en("here is", pEn) + en(pEn, "is right here") +
+                    en("this place is", pEn) + en("this is", pEn),
                 listOf(p, V.koko, V.desu), false,
+                altOrders = listOf(listOf(seg(V.koko), WA, seg(p), DESU)),
             )
             "there" -> Phrase(
                 listOf(seg(p), WA, seg(V.asoko), DESU),
-                en(pEn, "is over there") + en(pEn, "is there") + en("over there is", pEn) + en(pEn, "is right over there"),
+                en(pEn, "is over there") + en(pEn, "is there") + en("over there is", pEn) + en(pEn, "is right over there") +
+                    en("that place over there is", pEn) + en("that place is", pEn) + en("that is", pEn),
                 listOf(p, V.asoko, V.desu), false,
+                altOrders = listOf(listOf(seg(V.asoko), WA, seg(p), DESU)),
             )
             "kokoIs" -> Phrase(
                 listOf(seg(V.koko), WA, seg(p), DESU),
-                en("this is", pEn) + en("here is", pEn) + en("this place is", pEn),
+                en("this (place) is", pEn) + en("this is", pEn) + en("here is", pEn) + en(pEn, "is here"),
                 listOf(V.koko, p, V.desu), false,
+                altOrders = listOf(listOf(seg(p), WA, seg(V.koko), DESU)),
             )
             "asokoIs" -> Phrase(
                 listOf(seg(V.asoko), WA, seg(p), DESU),
-                en("that is", pEn) + en("that over there is", pEn) + en("over there is", pEn) + en("that place is", pEn),
+                en("that place over there is", pEn) + en("that is", pEn) + en("that over there is", pEn) +
+                    en("over there is", pEn) + en("that place is", pEn) + en(pEn, "is over there") + en(pEn, "is there"),
                 listOf(V.asoko, p, V.desu), false,
+                altOrders = listOf(listOf(seg(p), WA, seg(V.asoko), DESU)),
             )
             "kokoQ" -> Phrase(
                 listOf(seg(V.koko), WA, seg(p), DESU_KA),
-                en("is this", pEn) + en("is here", pEn) + en("is this place", pEn),
+                en("is this (place)", pEn) + en("is this", pEn) + en("is here", pEn) + en("is", pEn, "here"),
                 listOf(V.koko, p, V.ka, V.desu), true,
+                altOrders = listOf(listOf(seg(p), WA, seg(V.koko), DESU_KA)),
             )
             else -> Phrase(
                 listOf(seg(V.asoko), WA, seg(p), DESU_KA),
-                en("is that", pEn) + en("is that over there", pEn) + en("is that place", pEn) + en("is", pEn, "over there"),
+                en("is that place over there", pEn) + en("is that", pEn) + en("is that over there", pEn) +
+                    en("is that place", pEn) + en("is", pEn, "over there") + en("is", pEn, "there"),
                 listOf(V.asoko, p, V.ka, V.desu), true,
+                altOrders = listOf(listOf(seg(p), WA, seg(V.asoko), DESU_KA)),
             )
         }
     }

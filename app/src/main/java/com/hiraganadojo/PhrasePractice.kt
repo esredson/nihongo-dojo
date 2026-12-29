@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
 
 private data class PhraseFeedback(
     val verdict: Verdict,
+    val note: String?,
     val answer: String,
     val revealed: Boolean,
     val card: PhraseDeck.Card,
@@ -104,14 +105,15 @@ fun PhrasePracticeScreen(
         val answer = if (card.toJapanese) Typing.convertAll(field.text).trim() else field.text.trim()
         if (!reveal && answer.isBlank()) return
         if (card.toJapanese) field = TextFieldValue(answer, TextRange(answer.length))
-        val verdict = when {
-            reveal -> Verdict.WRONG
+        val check = when {
+            reveal -> Check(Verdict.WRONG)
             card.toJapanese -> card.phrase.checkJapanese(answer)
             else -> card.phrase.checkEnglish(answer)
         }
+        val verdict = check.verdict
         if (verdict == Verdict.WRONG) wrong++ else correct++
         deck.record(card, verdict)
-        val f = PhraseFeedback(verdict, answer, reveal, card)
+        val f = PhraseFeedback(verdict, check.note, answer, reveal, card)
         feedback = f
         lastFeedback = f
         focusManager.clearFocus() // hide the keyboard so the answer is fully visible
@@ -301,7 +303,7 @@ private fun FeedbackCard(f: PhraseFeedback) {
             Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = color)
             if (f.verdict == Verdict.CLOSE) {
                 Text(
-                    if (f.card.toJapanese) "One small slip (a syllable, a long vowel or a small っ). Compare with the answer below." else "Small typo — watch the spelling.",
+                    f.note ?: if (f.card.toJapanese) "One small slip (a syllable, a long vowel or a small っ). Compare with the answer below." else "Small typo — watch the spelling.",
                     fontSize = 13.sp, color = SumiSoft,
                 )
             }
