@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,9 +36,10 @@ class MainActivity : ComponentActivity() {
                 android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
             ),
         )
-        val store = HistoryStore(applicationContext)
+        val prefs = AppPrefs(applicationContext)
+        val stores = Mode.entries.associateWith { HistoryStore(applicationContext, it) }
         setContent {
-            HiraganaDojoTheme { DojoApp(store) }
+            HiraganaDojoTheme { DojoApp(prefs, stores) }
         }
     }
 }
@@ -49,14 +51,17 @@ sealed interface Screen {
 }
 
 @Composable
-fun DojoApp(store: HistoryStore) {
+fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
-    var history by remember { mutableStateOf(store.load()) }
-    var boxes by remember { mutableStateOf(store.loadBoxes()) }
-    var includeVoiced by remember { mutableStateOf(store.includeVoiced) }
+    var mode by remember { mutableStateOf(prefs.mode) }
+    var direction by remember { mutableStateOf(prefs.direction) }
+    var version by remember { mutableIntStateOf(0) } // bump to reload saved data
+    val store = stores.getValue(mode)
+    val history = remember(mode, version) { store.load() }
+    val boxes = remember(mode, version) { store.loadBoxes() }
+    var includeVoiced by remember(mode) { mutableStateOf(store.includeVoiced) }
 
     Box(Modifier.fillMaxSize().washiBackground()) {
-        // Seigaiha waves along the bottom of every screen
         Box(
             Modifier
                 .fillMaxWidth()
@@ -71,40 +76,40 @@ fun DojoApp(store: HistoryStore) {
             label = "screen",
             modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(),
         ) { s ->
+            val onStop = { correct: Int, wrong: Int, durationMs: Long ->
+                if (correct + wrong == 0) {
+                    version++
+                    screen = Screen.Home
+                } else {
+                    val session = Session(System.currentTimeMillis(), correct, wrong, durationMs)
+                    val previousBest = history.maxOfOrNull { it.score } ?: -1.0
+                    store.add(session)
+                    version++
+                    screen = Screen.Result(session, session.score > previousBest)
+                }
+            }
             when (s) {
                 Screen.Home -> HomeScreen(
+                    mode = mode,
+                    onModeChange = { mode = it; prefs.mode = it },
                     history = history,
                     boxes = boxes,
                     includeVoiced = includeVoiced,
-                    onToggleVoiced = {
-                        includeVoiced = it
-                        store.includeVoiced = it
-                    },
+                    onToggleVoiced = { includeVoiced = it; store.includeVoiced = it },
+                    direction = direction,
+                    onDirectionChange = { direction = it; prefs.direction = it },
                     onStart = { screen = Screen.Practice },
-                    onClearHistory = {
-                        store.clear()
-                        boxes = emptyMap()
-                        history = emptyList()
-                    },
+                    onClearHistory = { store.clear(); version++ },
                 )
 
-                Screen.Practice -> PracticeScreen(
-                    store = store,
-                    includeVoiced = includeVoiced,
-                    onStop = { correct, wrong, durationMs ->
-                        boxes = store.loadBoxes()
-                        if (correct + wrong == 0) {
-                            screen = Screen.Home // nothing answered: nothing to save
-                        } else {
-                            val session = Session(System.currentTimeMillis(), correct, wrong, durationMs)
-                            val previousBest = history.maxOfOrNull { it.score } ?: -1.0
-                            history = store.add(session)
-                            screen = Screen.Result(session, session.score > previousBest)
-                        }
-                    },
-                )
+                Screen.Practice -> if (mode.isKana) {
+                    PracticeScreen(mode = mode, store = store, includeVoiced = includeVoiced, onStop = onStop)
+                } else {
+                    PhrasePracticeScreen(store = store, direction = direction, onStop = onStop)
+                }
 
                 is Screen.Result -> ResultScreen(
+                    mode = mode,
                     session = s.session,
                     isBest = s.isBest,
                     onAgain = { screen = Screen.Practice },

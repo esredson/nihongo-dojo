@@ -36,7 +36,12 @@ object KanaSet {
         Kana("ぱ", "pa"), Kana("ぴ", "pi"), Kana("ぷ", "pu"), Kana("ぺ", "pe"), Kana("ぽ", "po"),
     )
 
-    fun pool(includeVoiced: Boolean) = if (includeVoiced) basic + voiced else basic
+    private fun List<Kana>.katakana() = map { it.copy(char = Romaji.toKatakana(it.char)) }
+
+    fun pool(mode: Mode, includeVoiced: Boolean): List<Kana> {
+        val hira = if (includeVoiced) basic + voiced else basic
+        return if (mode == Mode.KATAKANA) hira.katakana() else hira
+    }
 
     fun next(pool: List<Kana>, current: Kana?): Kana =
         pool.filter { it != current }.random()

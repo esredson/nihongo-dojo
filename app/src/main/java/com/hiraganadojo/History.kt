@@ -23,7 +23,8 @@ object Ranks {
         Rank("将軍", "Shōgun", "Supreme general", 28.0),
     )
 
-    fun forScore(score: Double): Rank = all.last { score >= it.minScore }
+    fun forScore(score: Double, factor: Double = 1.0): Rank =
+        all.last { score >= it.minScore * factor }
 
     fun next(rank: Rank): Rank? = all.getOrNull(all.indexOf(rank) + 1)
 }
@@ -43,7 +44,7 @@ data class Session(
      */
     val score get() = correct / max(minutes, 0.5)
     val accuracy get() = if (total == 0) 0.0 else correct.toDouble() / total
-    val rank get() = Ranks.forScore(score)
+    fun rankIn(mode: Mode) = Ranks.forScore(score, mode.rankFactor)
 
     fun toJson() = JSONObject()
         .put("t", timestamp).put("c", correct).put("w", wrong).put("d", durationMs)
@@ -55,12 +56,13 @@ data class Session(
     }
 }
 
-/** Stores the history on the phone (SharedPreferences, JSON). */
-class HistoryStore(context: Context) {
+/** Stores one mode's history on the phone (SharedPreferences, JSON). */
+class HistoryStore(context: Context, val mode: Mode) {
     private val prefs = context.getSharedPreferences("dojo", Context.MODE_PRIVATE)
+    private val p = mode.prefix
 
     fun load(): List<Session> {
-        val raw = prefs.getString("sessions", null) ?: return emptyList()
+        val raw = prefs.getString(p + "sessions", null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             List(arr.length()) { Session.fromJson(arr.getJSONObject(it)) }
@@ -81,9 +83,9 @@ class HistoryStore(context: Context) {
         saveBoxes(emptyMap())
     }
 
-    /** Leitner box per character (key = the hiragana itself). */
+    /** Leitner box per card (a kana character, or a vocabulary word id). */
     fun loadBoxes(): Map<String, Int> {
-        val raw = prefs.getString("boxes", null) ?: return emptyMap()
+        val raw = prefs.getString(p + "boxes", null) ?: return emptyMap()
         return try {
             val o = JSONObject(raw)
             o.keys().asSequence().associateWith { o.getInt(it) }
@@ -95,16 +97,29 @@ class HistoryStore(context: Context) {
     fun saveBoxes(boxes: Map<String, Int>) {
         val o = JSONObject()
         boxes.forEach { (k, v) -> o.put(k, v) }
-        prefs.edit().putString("boxes", o.toString()).apply()
+        prefs.edit().putString(p + "boxes", o.toString()).apply()
     }
 
     private fun save(list: List<Session>) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        prefs.edit().putString("sessions", arr.toString()).apply()
+        prefs.edit().putString(p + "sessions", arr.toString()).apply()
     }
 
     var includeVoiced: Boolean
-        get() = prefs.getBoolean("voiced", false)
-        set(value) = prefs.edit().putBoolean("voiced", value).apply()
+        get() = prefs.getBoolean(p + "voiced", false)
+        set(value) = prefs.edit().putBoolean(p + "voiced", value).apply()
+}
+
+/** App-wide settings. */
+class AppPrefs(context: Context) {
+    private val prefs = context.getSharedPreferences("dojo", Context.MODE_PRIVATE)
+
+    var mode: Mode
+        get() = runCatching { Mode.valueOf(prefs.getString("mode", null)!!) }.getOrDefault(Mode.HIRAGANA)
+        set(value) = prefs.edit().putString("mode", value.name).apply()
+
+    var direction: Direction
+        get() = runCatching { Direction.valueOf(prefs.getString("conv_dir", null)!!) }.getOrDefault(Direction.MIXED)
+        set(value) = prefs.edit().putString("conv_dir", value.name).apply()
 }
