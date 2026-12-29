@@ -301,7 +301,7 @@ private fun FeedbackCard(f: PhraseFeedback) {
             Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = color)
             if (f.verdict == Verdict.CLOSE) {
                 Text(
-                    if (f.card.toJapanese) "Check long vowels (ー, おう, いい…) and small っ." else "Small typo — watch the spelling.",
+                    if (f.card.toJapanese) "One small slip (a syllable, a long vowel or a small っ). Compare with the answer below." else "Small typo — watch the spelling.",
                     fontSize = 13.sp, color = SumiSoft,
                 )
             }

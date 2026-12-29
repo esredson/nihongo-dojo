@@ -207,6 +207,8 @@ class Phrase(
     enVariants: List<String>,
     val words: List<Word>,
     private val question: Boolean,
+    /** Other accepted word orders for the Japanese answer. */
+    private val altOrders: List<List<Seg>> = emptyList(),
 ) {
     val jp: String = buildString {
         segs.forEach { seg ->
@@ -228,12 +230,14 @@ class Phrase(
         .let { if (it.last() in ".?!") it else it + if (question) "?" else "." }
 
     private val jpStrict: Set<String> by lazy {
-        var acc = listOf("")
-        segs.forEach { seg ->
-            val opts = seg.options.map { Romaji.canonical(it.kana) }.distinct()
-            acc = acc.flatMap { a -> opts.map { a + it } }
-        }
-        acc.toSet()
+        (listOf(segs) + altOrders).flatMap { order ->
+            var acc = listOf("")
+            order.forEach { seg ->
+                val opts = seg.options.map { Romaji.canonical(it.kana) }.distinct()
+                acc = acc.flatMap { a -> opts.map { a + it } }
+            }
+            acc
+        }.toSet()
     }
     private val jpLoose: Set<String> by lazy { jpStrict.map { Romaji.loose(it) }.toSet() }
     private val enNorm: Set<String> = enVariants.map { English.normalize(it) }.toSet()
@@ -244,6 +248,9 @@ class Phrase(
             c.isEmpty() -> Verdict.WRONG
             c in jpStrict -> Verdict.CORRECT
             Romaji.loose(c) in jpLoose -> Verdict.CLOSE
+            // one wrong, missing or extra syllable (e.g. すじき for すずき)
+            c.length >= 4 && jpStrict.any { English.distance(it, c) <= 1 } -> Verdict.CLOSE
+            c.length >= 4 && jpLoose.any { English.distance(it, Romaji.loose(c)) <= 1 } -> Verdict.CLOSE
             else -> Verdict.WRONG
         }
     }
@@ -741,10 +748,12 @@ object PhraseGenerator {
             "sumimasen" -> Phrase(listOf(seg(V.sumimasen)), en(V.sumimasen.en), listOf(V.sumimasen), false)
             "name" -> {
                 val n = V.names.random()
+                val greet = seg(g.kana.replace(" ", "") + "、", g.romaji + ",")
                 Phrase(
-                    listOf(seg(g.kana.replace(" ", "") + "、", g.romaji + ","), nameSeg(n)),
-                    en(g.en.map { "$it," }, n.en),
+                    listOf(greet, nameSeg(n)),
+                    en(g.en.map { "$it," }, n.en) + en(n.en.map { "$it," }, g.en),
                     listOf(g, n, V.san), false,
+                    altOrders = listOf(listOf(nameSeg(n), greet)), // すずきさん、こんにちは is natural too
                 )
             }
             else -> Phrase(listOf(seg(g)), en(g.en), listOf(g), false)
