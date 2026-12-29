@@ -1,10 +1,24 @@
-# ひらがな道場 Hiragana Dojo
+# 日本語道場 Nihongo Dojo
 
-A small Android app for practising hiragana, with an ancient Japanese look:
+A small Android app for practising hiragana, katakana and basic conversation, with an ancient Japanese look:
 washi paper, sumi ink, a vermilion torii icon, seigaiha waves, an ensō brush
 circle around each character, and red hanko seals for your rank.
 
-## How it works
+## Modes
+
+Each mode has its own history, ranks and flashcard progress.
+
+- **あ Hiragana** and **ア Katakana**: read a character, type its sound.
+- **話 Conversation**: translate generated phrases, Japanese → English or
+  English → Japanese (or both, mixed). Type Japanese in rōmaji: each word turns
+  into kana when you press space (loanwords like ラーメン come out in katakana).
+  Phrases are built from a small vocabulary (`Phrases.kt`, object `V`) by
+  templates: introductions, "this is…", "where is…?", time, ordering food,
+  descriptions. Each word has a flashcard box; weak words appear more often,
+  and a missed phrase comes back after 3 cards. English answers accept
+  synonyms, contractions, missing articles and small typos.
+
+## How it works (kana modes)
 
 1. Tap **始め Start**. A hiragana character appears.
 2. Type its sound (`me`, `be`, `shi`…) and tap **OK** (or Enter on the keyboard).
