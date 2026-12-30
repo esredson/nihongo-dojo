@@ -14,8 +14,8 @@ Each mode has its own history, ranks and flashcard progress.
   into kana when you press space (loanwords like ラーメン come out in katakana).
   Phrases are built from a small vocabulary (`Phrases.kt`, object `V`) by
   templates: introductions, "this is…", "where is…?", time, ordering food,
-  descriptions. Each word has a flashcard box; weak words appear more often,
-  and a missed phrase comes back after 3 cards. English answers accept
+  descriptions. Each word has a flashcard box: new words come first, then weak
+  words appear more often. A missed phrase comes back after 3 cards. English answers accept
   synonyms, contractions, missing articles and small typos.
 
 ## How it works (kana modes)
@@ -25,9 +25,10 @@ Each mode has its own history, ranks and flashcard progress.
    You get **✔️ Correct** or **❌ Wrong** (with the right answer).
 3. Tap **止め Stop** to finish. You get a rank based on **correct answers per minute**.
    Sessions under 30 seconds count as 30 seconds.
-4. Characters are scheduled like flashcards (Leitner boxes): a missed character
-   comes back after 3 other cards and stays frequent until you get it right a few
-   times; characters you know well appear less. Your weak characters are listed
+4. Characters you have never answered come first, in random order, so you see all of
+   them before any repeats. A missed character comes back after 3 other cards, and weak
+   ones from earlier sessions are slipped in every few cards. Once you have seen them
+   all, Leitner boxes take over: weak characters appear often, known ones less. Your weak characters are listed
    on the home screen under **復習 To review**.
 5. Each result is saved on the phone and drawn as a chart on the home screen.
 

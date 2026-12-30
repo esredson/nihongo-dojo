@@ -5,19 +5,53 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
+ * What comes next, for both decks:
+ *  - While some items have never been answered, one of those, in random order.
+ *    Weak items from earlier sessions are slipped in, one every few cards.
+ *  - Once everything has been seen, a weighted pick: weak items far more often.
+ * An item counts as seen when it has a saved box.
+ */
+object Picker {
+    private const val REVIEW_EVERY = 4
+
+    fun <T> pick(items: List<T>, boxes: Map<String, Int>, current: T?, id: (T) -> String): T {
+        val pool = items.filter { it != current }
+        val unseen = pool.filter { id(it) !in boxes }
+        if (unseen.isNotEmpty()) return unseen.random()
+
+        val weights = pool.map { Deck.weight(boxes[id(it)] ?: Deck.NEW_BOX) }
+        var r = Random.nextDouble(weights.sum())
+        pool.forEachIndexed { i, item ->
+            r -= weights[i]
+            if (r <= 0) return item
+        }
+        return pool.last()
+    }
+
+    /** Weak items from earlier sessions, worst first, with the number of cards each one waits. */
+    fun <T> carryOver(items: List<T>, boxes: Map<String, Int>, id: (T) -> String): List<Pair<T, Int>> {
+        if (items.all { id(it) in boxes }) return emptyList()
+        return items.filter { (boxes[id(it)] ?: Deck.NEW_BOX) <= 1 }
+            .shuffled()
+            .sortedBy { boxes[id(it)] }
+            .mapIndexed { i, item -> item to REVIEW_EVERY * (i + 1) }
+    }
+}
+
+/**
  * Flashcard-style scheduling (Leitner boxes).
  *
  * Every character lives in a box from 0 (struggling) to 4 (mastered).
  *  - Wrong answer → back to box 0, and it is shown again after 3 other cards.
  *  - Right answer → moves up one box.
- * Characters in lower boxes are picked much more often:
- *   box 0 = 8×, box 1 = 4×, box 2 = 2× (new characters start here), box 3 = 1×, box 4 = ½×.
+ * New characters come first (see [Picker]). After that, lower boxes are picked much more often:
+ *   box 0 = 8×, box 1 = 4×, box 2 = 2×, box 3 = 1×, box 4 = ½×.
  * Boxes are saved, so your weak characters carry over to the next session.
  */
 class Deck(private val store: HistoryStore, private val pool: List<Kana>) {
 
     private val boxes: MutableMap<String, Int> = store.loadBoxes().toMutableMap()
-    private val retry = mutableListOf<Retry>()
+    private val retry = Picker.carryOver(pool, boxes) { it.char }.map { (k, wait) -> Retry(k, wait) }.toMutableList()
 
     private class Retry(val kana: Kana, var turnsLeft: Int)
 
@@ -33,21 +67,14 @@ class Deck(private val store: HistoryStore, private val pool: List<Kana>) {
     fun next(current: Kana?): Kana {
         // 1. A recently missed character whose turn has come
         retry.forEach { it.turnsLeft-- }
-        val due = retry.firstOrNull { it.turnsLeft <= 0 && it.kana != current }
+        val due = retry.firstOrNull { it.turnsLeft < 0 && it.kana != current }
         if (due != null) {
             retry.remove(due)
             return due.kana
         }
 
-        // 2. Otherwise a weighted random pick, never the same card twice in a row
-        val candidates = pool.filter { it != current }
-        val weights = candidates.map { weight(box(it)) }
-        var r = Random.nextDouble(weights.sum())
-        candidates.forEachIndexed { i, k ->
-            r -= weights[i]
-            if (r <= 0) return k
-        }
-        return candidates.last()
+        // 2. A new character, or a weighted pick once all have been seen. Never the same card twice in a row
+        return Picker.pick(pool, boxes, current) { it.char }
     }
 
     companion object {
@@ -61,8 +88,9 @@ class Deck(private val store: HistoryStore, private val pool: List<Kana>) {
 
 /**
  * Flashcards for conversation: every vocabulary word has a Leitner box.
- * Each card is a freshly generated phrase built around a word picked by weight
- * (weak words far more often). A missed phrase comes back after 3 cards.
+ * Each card is a freshly generated phrase built around one word: words you have
+ * never met first, then weak words far more often (see [Picker]).
+ * A missed phrase comes back after 3 other cards.
  */
 class PhraseDeck(private val store: HistoryStore, private val direction: Direction) {
 
@@ -70,6 +98,7 @@ class PhraseDeck(private val store: HistoryStore, private val direction: Directi
 
     private val boxes: MutableMap<String, Int> = store.loadBoxes().toMutableMap()
     private val retry = mutableListOf<Pair<Card, Int>>()
+    private var carried = Picker.carryOver(V.studied, boxes) { it.id }
 
     private fun box(w: Word) = boxes[w.id] ?: Deck.NEW_BOX
 
@@ -80,6 +109,7 @@ class PhraseDeck(private val store: HistoryStore, private val direction: Directi
             boxes[w.id] = if (verdict == Verdict.WRONG) maxOf(0, box(w) - 1) else minOf(box(w) + 1, Deck.MAX_BOX)
         }
         store.saveBoxes(boxes)
+        carried = carried.filter { it.first !in card.phrase.words }
         retry.removeAll { it.first.phrase.jp == card.phrase.jp }
         if (verdict == Verdict.WRONG) retry.add(card to Deck.RETRY_AFTER)
     }
@@ -87,21 +117,15 @@ class PhraseDeck(private val store: HistoryStore, private val direction: Directi
     fun next(previous: Card?): Card {
         // 1. A missed phrase whose turn has come
         for (i in retry.indices) retry[i] = retry[i].first to retry[i].second - 1
-        val due = retry.firstOrNull { it.second <= 0 && it.first.phrase.jp != previous?.phrase?.jp }
+        carried = carried.map { it.first to it.second - 1 }
+        val due = retry.firstOrNull { it.second < 0 && it.first.phrase.jp != previous?.phrase?.jp }
         if (due != null) {
             retry.remove(due)
             return due.first
         }
 
-        // 2. A new phrase around a word chosen by weight
-        val words = V.studied
-        val weights = words.map { Deck.weight(box(it)) }
-        var r = Random.nextDouble(weights.sum())
-        var focus = words.last()
-        for (i in words.indices) {
-            r -= weights[i]
-            if (r <= 0) { focus = words[i]; break }
-        }
+        // 2. A new phrase around a weak word from an earlier session, a new word, or a weighted pick
+        val focus = carried.firstOrNull { it.second < 0 }?.first ?: Picker.pick(V.studied, boxes, null) { it.id }
         var phrase = PhraseGenerator.generate(focus)
         repeat(12) {
             if (focus in phrase.words && phrase.jp != previous?.phrase?.jp) return@repeat
