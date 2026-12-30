@@ -59,7 +59,7 @@ object Romaji {
             }
             // Doubled consonant → small っ (kakkoii, kitte, matcha)
             val next = s.getOrNull(i + 1)
-            if (c.isLetter() && c !in VOWELS && c != 'n' &&
+            if (c in 'a'..'z' && c !in VOWELS && c != 'n' &&
                 (next == c || (c == 't' && next == 'c'))
             ) {
                 out.append('っ'); i++; continue

@@ -55,6 +55,6 @@ class VocabularyRepo(private val context: Context) {
     }
 
     companion object {
-        const val LIVE_URL = "https://raw.githubusercontent.com/esredson/practice_japanese/knowledge-live/vocabulary.json"
+        const val LIVE_URL = "https://raw.githubusercontent.com/esredson/nihongo-dojo/knowledge-live/vocabulary.json"
     }
 }
