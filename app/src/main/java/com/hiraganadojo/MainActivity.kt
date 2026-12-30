@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +42,10 @@ class MainActivity : ComponentActivity() {
         )
         val prefs = AppPrefs(applicationContext)
         val stores = Mode.entries.associateWith { HistoryStore(applicationContext, it) }
+        val vocabRepo = VocabularyRepo(applicationContext)
+        V.current = vocabRepo.loadLocal()
         setContent {
-            HiraganaDojoTheme { DojoApp(prefs, stores) }
+            HiraganaDojoTheme { DojoApp(prefs, stores, vocabRepo) }
         }
     }
 }
@@ -51,7 +57,7 @@ sealed interface Screen {
 }
 
 @Composable
-fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>) {
+fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: VocabularyRepo) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var mode by remember { mutableStateOf(prefs.mode) }
     var direction by remember { mutableStateOf(prefs.direction) }
@@ -60,6 +66,39 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>) {
     val history = remember(mode, version) { store.load() }
     val boxes = remember(mode, version) { store.loadBoxes() }
     var includeVoiced by remember(mode) { mutableStateOf(store.includeVoiced) }
+
+    // Conversation vocabulary: refreshed from GitHub once per app session
+    var vocab by remember { mutableStateOf(V.current) }
+    var vocabNote by remember { mutableStateOf<String?>(null) }
+    var vocabChecked by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refreshVocabulary() {
+        if (vocabChecked) return
+        checking = true
+        val before = V.current
+        val result = withTimeoutOrNull(6000) { vocabRepo.refresh() } ?: VocabularyRepo.Refresh.Offline
+        vocabNote = when (result) {
+            is VocabularyRepo.Refresh.Updated -> {
+                val v = result.vocabulary
+                val added = v.studied.filter { before.get(it.id) == null }
+                V.current = v
+                vocab = v
+                when {
+                    added.isNotEmpty() -> "✨ ${added.size} new: " + added.take(6).joinToString("、") { it.kana } + if (added.size > 6) "…" else ""
+                    v.version != before.version -> "Vocabulary updated"
+                    else -> "Up to date"
+                }
+            }
+            VocabularyRepo.Refresh.Offline -> "Offline: using the saved word list"
+            is VocabularyRepo.Refresh.Rejected -> "New words need an app update"
+        }
+        vocabChecked = true
+        checking = false
+    }
+
+    LaunchedEffect(mode) { if (mode == Mode.CONVERSATION) refreshVocabulary() }
 
     Box(Modifier.fillMaxSize().washiBackground()) {
         Box(
@@ -98,7 +137,16 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>) {
                     onToggleVoiced = { includeVoiced = it; store.includeVoiced = it },
                     direction = direction,
                     onDirectionChange = { direction = it; prefs.direction = it },
-                    onStart = { screen = Screen.Practice },
+                    vocab = vocab,
+                    vocabNote = vocabNote,
+                    checking = checking,
+                    onStart = {
+                        if (mode == Mode.CONVERSATION && !vocabChecked) {
+                            scope.launch { refreshVocabulary(); screen = Screen.Practice }
+                        } else {
+                            screen = Screen.Practice
+                        }
+                    },
                     onClearHistory = { store.clear(); version++ },
                 )
 

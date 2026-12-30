@@ -64,6 +64,9 @@ fun HomeScreen(
     onToggleVoiced: (Boolean) -> Unit,
     direction: Direction,
     onDirectionChange: (Direction) -> Unit,
+    vocab: Vocabulary,
+    vocabNote: String?,
+    checking: Boolean,
     onStart: () -> Unit,
     onClearHistory: () -> Unit,
 ) {
@@ -148,7 +151,11 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("${V.studied.size} words · endless phrase combinations", color = SumiSoft, fontSize = 13.sp)
+                Text("${vocab.studied.size} words · word list v${vocab.version} · endless phrases", color = SumiSoft, fontSize = 13.sp)
+                when {
+                    checking -> Text("Checking for new words…", color = Kin, fontSize = 13.sp)
+                    vocabNote != null -> Text(vocabNote, color = if (vocabNote.startsWith("✨")) Matcha else SumiSoft, fontSize = 13.sp)
+                }
             }
         }
 
@@ -156,9 +163,13 @@ fun HomeScreen(
 
         Button(
             onClick = onStart,
+            enabled = !checking,
             modifier = Modifier.fillMaxWidth().height(64.dp),
             shape = RoundedCornerShape(6.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Shu, contentColor = WashiLight),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Shu, contentColor = WashiLight,
+                disabledContainerColor = Shu.copy(alpha = 0.5f), disabledContentColor = WashiLight,
+            ),
         ) {
             Text("始め", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp)
             Spacer(Modifier.width(12.dp))
@@ -185,9 +196,9 @@ fun HomeScreen(
                     Spacer(Modifier.height(6.dp))
                     Text("Mastered: $mastered / ${allKana.size}", color = SumiSoft, fontSize = 13.sp)
                 } else {
-                    val weak = V.studied.filter { boxes.containsKey(it.id) && boxes[it.id]!! <= 1 }
+                    val weak = vocab.studied.filter { boxes.containsKey(it.id) && boxes[it.id]!! <= 1 }
                         .sortedBy { boxes[it.id] }.take(12)
-                    val mastered = V.studied.count { (boxes[it.id] ?: 0) >= Deck.MAX_BOX }
+                    val mastered = vocab.studied.count { (boxes[it.id] ?: 0) >= Deck.MAX_BOX }
                     if (weak.isEmpty()) {
                         Text("No weak words right now. 見事! (Splendid!)", color = Matcha, fontSize = 14.sp)
                     } else {
@@ -198,7 +209,7 @@ fun HomeScreen(
                         Text("Phrases with these words come up more often.", color = SumiSoft, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("Mastered: $mastered / ${V.studied.size} words", color = SumiSoft, fontSize = 13.sp)
+                    Text("Mastered: $mastered / ${vocab.studied.size} words", color = SumiSoft, fontSize = 13.sp)
                 }
             }
         }

@@ -19,142 +19,169 @@ data class Word(
     val nat: List<String> = emptyList(),
     val countable: Boolean = true,
     val plural: Boolean = false,
+    /** ADJ: person / food / thing. NUMBER: hour. */
+    val tags: Set<String> = emptySet(),
+    /** NUMBER: special reading before じ (e.g. よ for 4 o'clock). */
+    val hourKana: String? = null,
+    val hourRomaji: String? = null,
 )
 
-object V {
-    private fun w(id: String, kana: String, romaji: String, kind: Kind, vararg en: String) =
-        Word(id, kana, romaji, en.toList(), kind)
+/** A parsed and validated vocabulary file (knowledge/vocabulary.json). */
+class Vocabulary(val version: Int, val words: List<Word>) {
+    private val byId = words.associateBy { it.id }
+    fun get(id: String) = byId[id]
 
-    // Function words
-    val kore = w("kore", "これ", "kore", Kind.FUNCTION, "this")
-    val wa = w("wa", "は", "wa", Kind.FUNCTION, "(topic marker)")
-    val to = w("to", "と", "to", Kind.FUNCTION, "and")
-    val desu = w("desu", "です", "desu", Kind.FUNCTION, "is / am / are")
-    val janai = w("janai", "じゃない", "janai", Kind.FUNCTION, "is not")
-    val ka = w("ka", "か", "ka", Kind.FUNCTION, "(question marker)")
-    val hai = w("hai", "はい", "hai", Kind.FUNCTION, "yes")
-    val iie = w("iie", "いいえ", "iie", Kind.FUNCTION, "no")
-    val san = w("san", "さん", "san", Kind.FUNCTION, "Mr. / Ms.")
-    val doko = w("doko", "どこ", "doko", Kind.FUNCTION, "where")
-    val koko = w("koko", "ここ", "koko", Kind.FUNCTION, "here")
-    val asoko = w("asoko", "あそこ", "asoko", Kind.FUNCTION, "over there")
-    val watashi = w("watashi", "わたし", "watashi", Kind.FUNCTION, "I")
-    val no = w("no", "の", "no", Kind.FUNCTION, "'s (of)")
-    val nanji = w("nanji", "なんじ", "nanji", Kind.FUNCTION, "what time")
-    val ima = w("ima", "いま", "ima", Kind.FUNCTION, "now")
-    val o = w("o", "を", "o", Kind.FUNCTION, "(object marker)")
-    val jin = w("jin", "じん", "jin", Kind.FUNCTION, "person from…")
+    private fun kind(k: Kind) = words.filter { it.kind == k }
+    private fun adj(tag: String) = words.filter { it.kind == Kind.ADJ && tag in it.tags }
 
-    // Numbers and time
-    val ichi = w("ichi", "いち", "ichi", Kind.NUMBER, "one")
-    val ni = w("ni", "に", "ni", Kind.NUMBER, "two")
-    val san3 = w("san3", "さん", "san", Kind.NUMBER, "three")
-    val han = w("han", "はん", "han", Kind.NUMBER, "half past")
-    val ji = w("ji", "じ", "ji", Kind.NUMBER, "o'clock")
-
-    // Greetings
-    val konnichiwa = w("konnichiwa", "こんにちは", "konnichiwa", Kind.GREETING, "hello", "hi", "good afternoon")
-    val kudasai = w("kudasai", "ください", "kudasai", Kind.GREETING, "please")
-    val konbanwa = w("konbanwa", "こんばんは", "konbanwa", Kind.GREETING, "good evening")
-    val mataAshita = Word("mataashita", "また あした", "mata ashita", listOf("see you tomorrow"), Kind.GREETING)
-    val sumimasen = w("sumimasen", "すみません", "sumimasen", Kind.GREETING, "excuse me", "sorry", "I am sorry")
-
-    // Adjectives
-    val kakkoii = w("kakkoii", "かっこいい", "kakkoii", Kind.ADJ, "cool", "good-looking", "handsome", "stylish")
-    val yasashii = w("yasashii", "やさしい", "yasashii", Kind.ADJ, "kind", "gentle", "nice", "sweet")
-    val akarui = w("akarui", "あかるい", "akarui", Kind.ADJ, "cheerful", "bright", "upbeat")
-    val omoshiroi = Word("omoshiroi", "おもしろい", "omoshiroi", listOf("interesting", "funny", "fun"), Kind.ADJ, alts = listOf("omoshiro"))
-    val sugoi = Word("sugoi", "すごい", "sugoi", listOf("amazing", "awesome", "great", "incredible", "impressive"), Kind.ADJ, alts = listOf("sugoii"))
-    val ookii = w("ookii", "おおきい", "ookii", Kind.ADJ, "big", "large")
-    val chiisai = w("chiisai", "ちいさい", "chiisai", Kind.ADJ, "small", "little")
-    val oishii = w("oishii", "おいしい", "oishii", Kind.ADJ, "delicious", "tasty", "good")
-    val akai = w("akai", "あかい", "akai", Kind.ADJ, "red")
-    val shiroi = w("shiroi", "しろい", "shiroi", Kind.ADJ, "white")
-
-    // People
-    val hito = w("hito", "ひと", "hito", Kind.PERSON, "person")
-    val tomodachi = w("tomodachi", "ともだち", "tomodachi", Kind.PERSON, "friend")
-    val isha = w("isha", "いしゃ", "isha", Kind.JOB, "doctor")
-    val bengoshi = w("bengoshi", "べんごし", "bengoshi", Kind.JOB, "lawyer")
-    val sensei = w("sensei", "せんせい", "sensei", Kind.JOB, "teacher")
-    val gakusei = w("gakusei", "がくせい", "gakusei", Kind.JOB, "student")
-
-    // Food
-    private fun food(id: String, kana: String, romaji: String, countable: Boolean, vararg en: String, alts: List<String> = emptyList()) =
-        Word(id, kana, romaji, en.toList(), Kind.FOOD, alts = alts, countable = countable)
-
-    val mizu = food("mizu", "みず", "mizu", false, "water")
-    val gohan = food("gohan", "ごはん", "gohan", false, "rice", "a meal")
-    val sushi = food("sushi", "すし", "sushi", false, "sushi")
-    val ocha = food("ocha", "おちゃ", "ocha", false, "tea", "green tea")
-    val sarada = food("sarada", "サラダ", "sarada", true, "salad")
-    val raamen = food("raamen", "ラーメン", "raamen", false, "ramen", "ramen noodles", alts = listOf("ramen"))
-    val piza = food("piza", "ピザ", "piza", true, "pizza", alts = listOf("pizza"))
-    val keeki = food("keeki", "ケーキ", "keeki", true, "cake", alts = listOf("keki"))
-
-    // Countries
-    private fun country(id: String, kana: String, romaji: String, en: List<String>, nat: String, alts: List<String> = emptyList()) =
-        Word(id, kana, romaji, en, Kind.COUNTRY, alts = alts, nat = listOf(nat))
-
-    val amerika = country("amerika", "アメリカ", "amerika", listOf("America", "the USA", "the US", "the United States"), "American")
-    val kanada = country("kanada", "カナダ", "kanada", listOf("Canada"), "Canadian")
-    val nihon = country("nihon", "にほん", "nihon", listOf("Japan"), "Japanese", alts = listOf("nippon"))
-    val burajiru = country("burajiru", "ブラジル", "burajiru", listOf("Brazil"), "Brazilian")
-    val betonamu = country("betonamu", "ベトナム", "betonamu", listOf("Vietnam"), "Vietnamese")
-
-    // Places
-    private fun place(id: String, kana: String, romaji: String, vararg en: String, alts: List<String> = emptyList()) =
-        Word(id, kana, romaji, en.toList(), Kind.PLACE, alts = alts)
-
-    val konbini = place("konbini", "コンビニ", "konbini", "convenience store", "konbini")
-    val depaato = place("depaato", "デパート", "depaato", "department store", alts = listOf("depato"))
-    val hoteru = place("hoteru", "ホテル", "hoteru", "hotel")
-    val daigaku = place("daigaku", "だいがく", "daigaku", "university", "college")
-    val basutei = place("basutei", "バスてい", "basutei", "bus stop")
-    val eki = place("eki", "えき", "eki", "station", "train station")
-    val kuukou = place("kuukou", "くうこう", "kuukou", "airport", alts = listOf("kukou", "kuko", "kuukoo"))
-    val chikatetsu = place("chikatetsu", "ちかてつ", "chikatetsu", "subway", "subway station", "metro", "underground")
-
-    // Things
-    val kaban = Word("kaban", "かばん", "kaban", listOf("bag"), Kind.THING)
-    val kooto = Word("kooto", "コート", "kooto", listOf("coat"), Kind.THING)
-    val tebukuro = Word("tebukuro", "てぶくろ", "tebukuro", listOf("gloves"), Kind.THING, plural = true)
-    val kutsu = Word("kutsu", "くつ", "kutsu", listOf("shoes"), Kind.THING, plural = true)
-
-    // Names used with さん (not counted as vocabulary)
-    val tanaka = Word("tanaka", "たなか", "Tanaka", listOf("Mr. Tanaka", "Ms. Tanaka", "Tanaka"), Kind.NAME)
-    val suzuki = Word("suzuki", "すずき", "Suzuki", listOf("Ms. Suzuki", "Mr. Suzuki", "Suzuki"), Kind.NAME)
-
-    val jobs = listOf(isha, bengoshi, sensei, gakusei)
-    val foods = listOf(mizu, gohan, sushi, ocha, sarada, raamen, piza, keeki)
-    val countries = listOf(amerika, kanada, nihon, burajiru, betonamu)
-    val places = listOf(konbini, depaato, hoteru, daigaku, basutei, eki, kuukou, chikatetsu)
-    val things = listOf(kaban, kooto, tebukuro, kutsu)
-    val names = listOf(tanaka, suzuki)
-    val personAdj = listOf(kakkoii, yasashii, akarui, omoshiroi, sugoi)
-    val foodAdj = listOf(oishii, sugoi, ookii, chiisai)
-    val thingAdj = listOf(akai, shiroi, ookii, chiisai, kakkoii, sugoi)
-    val numbers = listOf(ichi, ni, san3)
-
-    val all: List<Word> = listOf(
-        kore, wa, to, desu, janai, ka, hai, iie, san, doko, koko, asoko, watashi, no, nanji, ima, o, jin,
-        ichi, ni, san3, han, ji,
-        konnichiwa, kudasai, konbanwa, mataAshita, sumimasen,
-        kakkoii, yasashii, akarui, omoshiroi, sugoi, ookii, chiisai, oishii, akai, shiroi,
-        hito, tomodachi,
-    ) + jobs + foods + countries + places + things + names
+    val jobs by lazy { kind(Kind.JOB) }
+    val foods by lazy { kind(Kind.FOOD) }
+    val countries by lazy { kind(Kind.COUNTRY) }
+    val places by lazy { kind(Kind.PLACE) }
+    val things by lazy { kind(Kind.THING) }
+    val names by lazy { kind(Kind.NAME) }
+    val personAdj by lazy { adj("person") }
+    val foodAdj by lazy { adj("food") }
+    val thingAdj by lazy { adj("thing") }
+    val numbers by lazy { words.filter { it.kind == Kind.NUMBER && "hour" in it.tags } }
 
     /** Words that get their own flashcard box. */
-    val studied: List<Word> = all.filter { it.kind != Kind.NAME && it.id !in setOf("wa", "desu", "o") }
+    val studied by lazy { words.filter { it.kind != Kind.NAME && it.id !in setOf("wa", "desu", "o") } }
 
-    fun byId(id: String) = all.firstOrNull { it.id == id }
+    companion object {
+        /** Highest file format this app understands. */
+        const val SCHEMA = 1
+
+        /** Words the sentence patterns use directly. */
+        val REQUIRED = listOf(
+            "kore", "wa", "to", "desu", "janai", "ka", "hai", "iie", "san", "doko", "koko", "asoko",
+            "watashi", "no", "nanji", "ima", "o", "jin", "han", "ji", "konnichiwa", "kudasai", "konbanwa",
+            "mataashita", "sumimasen", "hito", "tomodachi", "ookii", "chiisai", "oishii", "akai", "shiroi",
+            "kakkoii", "yasashii", "akarui", "omoshiroi",
+        )
+
+        /** Parses and validates; throws IllegalArgumentException with a readable reason. */
+        fun parse(json: String): Vocabulary {
+            val root = org.json.JSONObject(json)
+            val schema = root.optInt("schema", 0)
+            require(schema in 1..SCHEMA) { "Vocabulary format $schema needs a newer app" }
+            val arr = root.getJSONArray("words")
+            fun strings(o: org.json.JSONObject, key: String): List<String> {
+                val a = o.optJSONArray(key) ?: return emptyList()
+                return List(a.length()) { a.getString(it) }
+            }
+            val words = List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                val id = o.getString("id")
+                val kind = runCatching { Kind.valueOf(o.getString("kind")) }
+                    .getOrElse { throw IllegalArgumentException("Word '$id': unknown kind '${o.optString("kind")}'") }
+                Word(
+                    id = id,
+                    kana = o.getString("kana"),
+                    romaji = o.getString("romaji"),
+                    en = strings(o, "en").also { require(it.isNotEmpty()) { "Word '$id' has no English meaning" } },
+                    kind = kind,
+                    alts = strings(o, "alts"),
+                    nat = strings(o, "nat"),
+                    countable = o.optBoolean("countable", true),
+                    plural = o.optBoolean("plural", false),
+                    tags = strings(o, "tags").toSet(),
+                    hourKana = o.optString("hourKana", "").ifEmpty { null },
+                    hourRomaji = o.optString("hourRomaji", "").ifEmpty { null },
+                )
+            }
+            val v = Vocabulary(root.optInt("version", 0), words)
+            val dupes = words.groupBy { it.id }.filter { it.value.size > 1 }.keys
+            require(dupes.isEmpty()) { "Duplicate ids: $dupes" }
+            val missing = REQUIRED.filter { v.get(it) == null }
+            require(missing.isEmpty()) { "Missing required words: $missing" }
+            require(v.names.size >= 2) { "Need at least 2 NAME words" }
+            require(v.foods.size >= 2) { "Need at least 2 FOOD words" }
+            mapOf(
+                "JOB" to v.jobs, "COUNTRY" to v.countries, "PLACE" to v.places, "THING" to v.things,
+                "person adjective" to v.personAdj, "food adjective" to v.foodAdj, "thing adjective" to v.thingAdj,
+                "hour number" to v.numbers,
+            ).forEach { (name, list) -> require(list.isNotEmpty()) { "Need at least one $name" } }
+            v.countries.forEach { require(it.nat.isNotEmpty()) { "Country '${it.id}' needs a nationality (nat)" } }
+            return v
+        }
+    }
+}
+
+/** The vocabulary in use. Set at start-up from the downloaded, cached or bundled file. */
+object V {
+    @Volatile
+    lateinit var current: Vocabulary
+
+    private fun req(id: String): Word = current.get(id) ?: error("Vocabulary is missing '$id'")
+
+    val kore get() = req("kore")
+    val wa get() = req("wa")
+    val to get() = req("to")
+    val desu get() = req("desu")
+    val janai get() = req("janai")
+    val ka get() = req("ka")
+    val hai get() = req("hai")
+    val iie get() = req("iie")
+    val san get() = req("san")
+    val doko get() = req("doko")
+    val koko get() = req("koko")
+    val asoko get() = req("asoko")
+    val watashi get() = req("watashi")
+    val no get() = req("no")
+    val nanji get() = req("nanji")
+    val ima get() = req("ima")
+    val o get() = req("o")
+    val jin get() = req("jin")
+    val han get() = req("han")
+    val ji get() = req("ji")
+    val konnichiwa get() = req("konnichiwa")
+    val kudasai get() = req("kudasai")
+    val konbanwa get() = req("konbanwa")
+    val mataAshita get() = req("mataashita")
+    val sumimasen get() = req("sumimasen")
+    val hito get() = req("hito")
+    val tomodachi get() = req("tomodachi")
+    val ookii get() = req("ookii")
+    val chiisai get() = req("chiisai")
+    val oishii get() = req("oishii")
+    val akai get() = req("akai")
+    val shiroi get() = req("shiroi")
+    val kakkoii get() = req("kakkoii")
+    val yasashii get() = req("yasashii")
+    val akarui get() = req("akarui")
+    val omoshiroi get() = req("omoshiroi")
+
+    val jobs get() = current.jobs
+    val foods get() = current.foods
+    val countries get() = current.countries
+    val places get() = current.places
+    val things get() = current.things
+    val names get() = current.names
+    val personAdj get() = current.personAdj
+    val foodAdj get() = current.foodAdj
+    val thingAdj get() = current.thingAdj
+    val numbers get() = current.numbers
+    val studied get() = current.studied
+    val all get() = current.words
 }
 
 // ───────────────────────────── Typing: rōmaji → kana ─────────────────────────────
 
 object Typing {
     /** canonical(rōmaji) → written form, so "raamen" shows ラーメン and "wa" shows は. */
-    private val lookup: Map<String, String> = buildMap {
+    private var lookupFor: Vocabulary? = null
+    private var lookupCache: Map<String, String> = emptyMap()
+    private val lookup: Map<String, String>
+        get() {
+            if (lookupFor !== V.current) {
+                lookupCache = buildLookup()
+                lookupFor = V.current
+            }
+            return lookupCache
+        }
+
+    private fun buildLookup(): Map<String, String> = buildMap {
         V.all.filter { it.kind != Kind.NAME }.forEach { w ->
             (listOf(w.romaji.replace(" ", "")) + w.alts).forEach { r ->
                 putIfAbsent(Romaji.canonical(r), w.kana.replace(" ", ""))
@@ -299,10 +326,12 @@ object English {
     private val drop = setOf("a", "an", "the", "mr", "mrs", "ms", "miss", "san", "sir", "madam")
     private val synonyms = mapOf(
         "these" to "this", "those" to "that", "are" to "is", "am" to "is",
-        "1" to "one", "2" to "two", "3" to "three", "hi" to "hello", "hey" to "hello",
+        "hi" to "hello", "hey" to "hello",
         "okay" to "ok", "us" to "usa",
     )
-    private val numberWords = mapOf("1" to "one", "2" to "two", "3" to "three", "01" to "one", "02" to "two", "03" to "three")
+    private val numberWords: Map<String, String> = listOf(
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    ).flatMapIndexed { i, w -> listOf("${i + 1}" to w, "%02d".format(i + 1) to w) }.toMap()
     private val clock = Regex("(\\d{1,2})\\s?[:.h]\\s?(\\d{2})")
 
     fun normalize(input: String): String {
@@ -316,7 +345,7 @@ object English {
         t = t.replace(Regex("[^a-z0-9 ]"), " ")
         return t.split(' ')
             .filter { it.isNotBlank() && it !in drop }
-            .map { synonyms[it] ?: it }
+            .map { synonyms[it] ?: numberWords[it] ?: it }
             .map { if (it.length > 3 && it.endsWith("s") && !it.endsWith("ss") && !it.endsWith("us")) it.dropLast(1) else it }
             .joinToString(" ")
     }
@@ -449,7 +478,7 @@ object PhraseGenerator {
 
     // ── Templates ──
 
-    private val identity = Template(
+    private fun identity() = Template(
         (V.jobs + V.countries + listOf(V.jin, V.watashi, V.tomodachi, V.no, V.san, V.hai, V.iie, V.janai, V.ka, V.to)).toSet(),
     ) { c ->
         val useNat = when {
@@ -504,7 +533,7 @@ object PhraseGenerator {
         Phrase(pre + subj.segs + predSegs + ending, enList, extra + subj.words + predWords + V.desu, form == "q")
     }
 
-    private val kore = Template(
+    private fun kore() = Template(
         (V.foods + V.things + V.thingAdj + V.foodAdj + listOf(V.kore, V.no, V.watashi, V.tomodachi, V.san, V.janai, V.ka)).toSet(),
     ) { c ->
         val words = mutableListOf(V.kore)
@@ -573,7 +602,7 @@ object PhraseGenerator {
         }
     }
 
-    private val place = Template(
+    private fun place() = Template(
         (V.places + listOf(V.doko, V.koko, V.asoko, V.sumimasen, V.ka)).toSet(),
     ) { c ->
         val p = c.pick(V.places)
@@ -641,7 +670,7 @@ object PhraseGenerator {
         }
     }
 
-    private val adjective = Template(
+    private fun adjective() = Template(
         (V.foods + V.things + V.foodAdj + V.thingAdj + V.personAdj + listOf(V.hito, V.tomodachi, V.watashi, V.san, V.no, V.ka)).toSet(),
     ) { c ->
         val branch = when {
@@ -690,7 +719,7 @@ object PhraseGenerator {
         }
     }
 
-    private val request = Template(
+    private fun request() = Template(
         (V.foods + listOf(V.kudasai, V.to, V.sumimasen, V.ookii, V.chiisai)).toSet(),
     ) { c ->
         val f1 = c.pick(V.foods)
@@ -724,7 +753,7 @@ object PhraseGenerator {
         Phrase(segs, enList, ws, false)
     }
 
-    private val time = Template(
+    private fun time() = Template(
         (V.numbers + listOf(V.nanji, V.ima, V.ji, V.han, V.ka)).toSet(),
     ) { c ->
         val ask = c.has(V.nanji) || c.has(V.ka) || (!c.hasAny(V.numbers) && !c.has(V.ji) && !c.has(V.han) && chance(0.4))
@@ -740,13 +769,13 @@ object PhraseGenerator {
             val base = if (half) listOf("it is half past $num", "it is $num thirty", "half past $num", "$num thirty")
             else listOf("it is $num o'clock", "it is $num", "$num o'clock")
             val e = if (now) base.map { "$it now" } + base.map { it.replaceFirst("it is", "it is now") } + base else base
-            val segs = nowSeg + listOf(seg(n), seg(V.ji, true)) + (if (half) listOf(seg(V.han, true)) else emptyList()) + DESU
+            val segs = nowSeg + listOf(seg(n.hourKana ?: n.kana, n.hourRomaji ?: n.romaji), seg(V.ji, true)) + (if (half) listOf(seg(V.han, true)) else emptyList()) + DESU
             val ws = (if (now) listOf(V.ima) else emptyList()) + listOf(n, V.ji, V.desu) + if (half) listOf(V.han) else emptyList()
             Phrase(segs, e, ws, false)
         }
     }
 
-    private val greeting = Template(
+    private fun greeting() = Template(
         (V.countries + listOf(V.konnichiwa, V.konbanwa, V.mataAshita, V.sumimasen, V.san, V.jin, V.watashi)).toSet(),
     ) { c ->
         val branch = when {
@@ -794,7 +823,16 @@ object PhraseGenerator {
         }
     }
 
-    private val templates = listOf(identity, kore, place, adjective, request, time, greeting)
+    private var templatesFor: Vocabulary? = null
+    private var templateCache: List<Template> = emptyList()
+    private val templates: List<Template>
+        get() {
+            if (templatesFor !== V.current) {
+                templateCache = listOf(identity(), kore(), place(), adjective(), request(), time(), greeting())
+                templatesFor = V.current
+            }
+            return templateCache
+        }
 
     /** A phrase that (usually) contains [focus]. */
     fun generate(focus: Word?): Phrase {

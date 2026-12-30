@@ -12,8 +12,8 @@ android {
         applicationId = "com.hiraganadojo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.2"
+        versionCode = 6
+        versionName = "3.0"
     }
 
     signingConfigs {
@@ -47,6 +47,11 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The Conversation vocabulary lives in /knowledge and is bundled as a fallback copy
+    sourceSets {
+        getByName("main").assets.srcDirs("src/main/assets", "../knowledge")
+    }
 }
 
 dependencies {
@@ -58,4 +63,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
