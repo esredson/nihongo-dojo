@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -169,17 +170,20 @@ fun PracticeScreen(
         Spacer(Modifier.height(10.dp))
         DeckProgressBar(progress)
 
-        Spacer(Modifier.weight(0.6f))
-
-        // The character inside an ensō
-        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
-            Enso(inkColor, Modifier.fillMaxSize())
-            AnimatedContent(
-                targetState = current,
-                transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = 0.85f)) togetherWith fadeOut(tween(150)) },
-                label = "kana",
-            ) { k ->
-                Text(k.char, fontFamily = Serif, fontSize = 120.sp, color = inkColor, lineHeight = 130.sp)
+        // The character inside an ensō. It takes whatever height is left, so the
+        // text field and buttons keep their full size when the keyboard is open.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val side = minOf(260.dp, maxHeight - 8.dp, maxWidth * 0.8f).coerceAtLeast(80.dp)
+            val scale = side / 260.dp
+            Box(Modifier.size(side), contentAlignment = Alignment.Center) {
+                Enso(inkColor, Modifier.fillMaxSize())
+                AnimatedContent(
+                    targetState = current,
+                    transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = 0.85f)) togetherWith fadeOut(tween(150)) },
+                    label = "kana",
+                ) { k ->
+                    Text(k.char, fontFamily = Serif, fontSize = (120 * scale).sp, color = inkColor, lineHeight = (130 * scale).sp)
+                }
             }
         }
 
@@ -215,7 +219,7 @@ fun PracticeScreen(
             }
         }
 
-        Spacer(Modifier.weight(0.4f))
+        Spacer(Modifier.height(8.dp))
 
         OutlinedTextField(
             value = answer,
