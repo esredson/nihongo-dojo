@@ -84,20 +84,20 @@ fun PhrasePracticeScreen(
     var feedback by remember { mutableStateOf<PhraseFeedback?>(null) }
     var lastFeedback by remember { mutableStateOf<PhraseFeedback?>(null) }
     var showRomaji by remember { mutableStateOf(false) }
-    val startTime = remember { SystemClock.elapsedRealtime() }
-    var now by remember { mutableLongStateOf(startTime) }
+    val clock = rememberActiveClock() // pauses while the app is in the background
+    var now by remember { mutableLongStateOf(0L) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(Unit) {
         while (true) {
-            now = SystemClock.elapsedRealtime()
+            now = clock.elapsedMs()
             delay(250)
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    fun stop() = onStop(correct, wrong, SystemClock.elapsedRealtime() - startTime)
+    fun stop() = onStop(correct, wrong, clock.elapsedMs())
     BackHandler { stop() }
 
     fun submit(reveal: Boolean) {
@@ -127,7 +127,7 @@ fun PhrasePracticeScreen(
         runCatching { focus.requestFocus() }
     }
 
-    val elapsed = (now - startTime) / 1000
+    val elapsed = now / 1000
     Column(
         Modifier
             .fillMaxSize()

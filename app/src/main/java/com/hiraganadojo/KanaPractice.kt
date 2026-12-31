@@ -78,7 +78,7 @@ import kotlin.math.max
 
 // ───────────────────────────── Practice ─────────────────────────────
 
-private data class Feedback(val ok: Boolean, val kana: Kana)
+private data class Feedback(val ok: Boolean, val kana: Kana, val slow: Boolean = false, val seconds: Double = 0.0)
 
 @Composable
 fun PracticeScreen(
@@ -88,36 +88,39 @@ fun PracticeScreen(
     onStop: (correct: Int, wrong: Int, durationMs: Long) -> Unit,
 ) {
     val deck = remember { Deck(storeFor, KanaSet.pool(mode, includeVoiced)) }
-    var current by remember { mutableStateOf(deck.next(null)) }
+    var current by remember { mutableStateOf(deck.next()) }
     var answer by remember { mutableStateOf("") }
     var correct by remember { mutableIntStateOf(0) }
     var wrong by remember { mutableIntStateOf(0) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
-    val startTime = remember { SystemClock.elapsedRealtime() }
-    var now by remember { mutableLongStateOf(startTime) }
+    val clock = rememberActiveClock() // pauses while the app is in the background
+    var now by remember { mutableLongStateOf(0L) }
+    var shownAt by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         while (true) {
-            now = SystemClock.elapsedRealtime()
+            now = clock.elapsedMs()
             delay(250)
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    fun stop() = onStop(correct, wrong, SystemClock.elapsedRealtime() - startTime)
+    fun stop() = onStop(correct, wrong, clock.elapsedMs())
     BackHandler { stop() }
 
     fun submit() {
         if (feedback != null || answer.isBlank()) return
         val ok = current.accepts(answer)
         if (ok) correct++ else wrong++
-        deck.record(current, ok)
-        feedback = Feedback(ok, current)
+        val responseMs = clock.elapsedMs() - shownAt
+        val slow = deck.record(current, ok, responseMs)
+        feedback = Feedback(ok, current, slow, responseMs / 1000.0)
         scope.launch {
-            delay(if (ok) 650 else 1700) // a little longer to learn from mistakes
-            current = deck.next(current)
+            delay(if (!ok) 1700 else if (slow) 1200 else 650) // a little longer to learn from mistakes
+            current = deck.next()
+            shownAt = clock.elapsedMs()
             answer = ""
             feedback = null
         }
@@ -133,7 +136,7 @@ fun PracticeScreen(
         label = "ink",
     )
 
-    val elapsed = (now - startTime) / 1000
+    val elapsed = now / 1000
     Column(
         Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -171,10 +174,18 @@ fun PracticeScreen(
             val f = feedback
             if (f != null) {
                 if (f.ok) {
-                    Text(
-                        "✔️ Correct",
-                        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Matcha,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "✔️ Correct",
+                            fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Matcha,
+                        )
+                        if (f.slow) {
+                            Text(
+                                "%.1f s · a little slow, it will come back".format(f.seconds),
+                                fontFamily = Serif, fontSize = 14.sp, color = SumiSoft,
+                            )
+                        }
+                    }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
