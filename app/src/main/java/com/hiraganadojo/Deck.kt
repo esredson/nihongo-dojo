@@ -14,8 +14,8 @@ import kotlin.random.Random
 object Picker {
     private const val REVIEW_EVERY = 4
 
-    fun <T> pick(items: List<T>, boxes: Map<String, Int>, current: T?, id: (T) -> String): T {
-        val pool = items.filter { it != current }
+    fun <T> pick(items: List<T>, boxes: Map<String, Int>, current: T?, recent: Collection<T> = emptyList(), id: (T) -> String): T {
+        val pool = items.filter { it != current && it !in recent }.ifEmpty { items.filter { it != current } }
         val unseen = pool.filter { id(it) !in boxes }
         if (unseen.isNotEmpty()) return unseen.random()
 
@@ -48,18 +48,28 @@ object Picker {
  *   box 0 = 8×, box 1 = 4×, box 2 = 2×, box 3 = 1×, box 4 = ½×.
  * Boxes are saved, so your weak characters carry over to the next session.
  */
-class Deck(private val store: HistoryStore, private val pool: List<Kana>) {
+class Deck(private val storeFor: (Kana) -> HistoryStore, private val pool: List<Kana>) {
 
-    private val boxes: MutableMap<String, Int> = store.loadBoxes().toMutableMap()
+    // Progress is saved per script, so the mixed mode shares it with Hiragana / Katakana
+    private val maps = LinkedHashMap<HistoryStore, MutableMap<String, Int>>().also { m ->
+        pool.forEach { k -> storeFor(k).let { st -> if (st !in m) m[st] = st.loadBoxes().toMutableMap() } }
+    }
+    private val boxes: Map<String, Int> get() = HashMap<String, Int>().also { all -> maps.values.forEach { all.putAll(it) } }
     private val retry = Picker.carryOver(pool, boxes) { it.char }.map { (k, wait) -> Retry(k, wait) }.toMutableList()
+
+    /** Recently shown characters wait this many cards before they can be picked again. */
+    private val cooldown = min(8, pool.size / 3)
+    private val recent = ArrayDeque<Kana>()
 
     private class Retry(val kana: Kana, var turnsLeft: Int)
 
-    fun box(k: Kana): Int = boxes[k.char] ?: NEW_BOX
+    fun box(k: Kana): Int = maps.getValue(storeFor(k))[k.char] ?: NEW_BOX
 
     fun record(k: Kana, correct: Boolean) {
-        boxes[k.char] = if (correct) min(box(k) + 1, MAX_BOX) else 0
-        store.saveBoxes(boxes)
+        val st = storeFor(k)
+        val m = maps.getValue(st)
+        m[k.char] = if (correct) min(box(k) + 1, MAX_BOX) else 0
+        st.saveBoxes(m)
         retry.removeAll { it.kana == k }
         if (!correct) retry.add(Retry(k, RETRY_AFTER))
     }
@@ -68,13 +78,17 @@ class Deck(private val store: HistoryStore, private val pool: List<Kana>) {
         // 1. A recently missed character whose turn has come
         retry.forEach { it.turnsLeft-- }
         val due = retry.firstOrNull { it.turnsLeft < 0 && it.kana != current }
-        if (due != null) {
+        val next = if (due != null) {
             retry.remove(due)
-            return due.kana
+            due.kana
+        } else {
+            // 2. A new character, or a weighted pick once all have been seen.
+            //    Never the same card twice in a row, and recently shown ones wait their turn.
+            Picker.pick(pool, boxes, current, recent) { it.char }
         }
-
-        // 2. A new character, or a weighted pick once all have been seen. Never the same card twice in a row
-        return Picker.pick(pool, boxes, current) { it.char }
+        recent.addLast(next)
+        while (recent.size > cooldown) recent.removeFirst()
+        return next
     }
 
     companion object {
@@ -99,6 +113,7 @@ class PhraseDeck(private val store: HistoryStore, private val direction: Directi
     private val boxes: MutableMap<String, Int> = store.loadBoxes().toMutableMap()
     private val retry = mutableListOf<Pair<Card, Int>>()
     private var carried = Picker.carryOver(V.studied, boxes) { it.id }
+    private val recentFocus = ArrayDeque<Word>()
 
     private fun box(w: Word) = boxes[w.id] ?: Deck.NEW_BOX
 
@@ -125,7 +140,9 @@ class PhraseDeck(private val store: HistoryStore, private val direction: Directi
         }
 
         // 2. A new phrase around a weak word from an earlier session, a new word, or a weighted pick
-        val focus = carried.firstOrNull { it.second < 0 }?.first ?: Picker.pick(V.studied, boxes, null) { it.id }
+        val focus = carried.firstOrNull { it.second < 0 }?.first ?: Picker.pick(V.studied, boxes, null, recentFocus) { it.id }
+        recentFocus.addLast(focus)
+        while (recentFocus.size > 6) recentFocus.removeFirst()
         var phrase = PhraseGenerator.generate(focus)
         repeat(12) {
             if (focus in phrase.words && phrase.jp != previous?.phrase?.jp) return@repeat

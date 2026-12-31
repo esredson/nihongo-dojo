@@ -57,6 +57,7 @@ import kotlin.math.max
 @Composable
 fun HomeScreen(
     mode: Mode,
+    lastKanaMode: Mode,
     onModeChange: (Mode) -> Unit,
     history: List<Session>,
     boxes: Map<String, Int>,
@@ -87,7 +88,7 @@ fun HomeScreen(
         Ornament(Modifier.padding(horizontal = 40.dp))
         Spacer(Modifier.height(18.dp))
 
-        ModeTabs(mode, onModeChange)
+        ModeTabs(mode, lastKanaMode, onModeChange)
         Spacer(Modifier.height(16.dp))
 
         // Best rank
@@ -111,6 +112,7 @@ fun HomeScreen(
                             when (mode) {
                                 Mode.HIRAGANA -> "Read each hiragana and type its sound."
                                 Mode.KATAKANA -> "Read each katakana and type its sound."
+                                Mode.BOTH -> "Hiragana and katakana, mixed at random. Type each sound."
                                 Mode.CONVERSATION -> "Translate short phrases both ways. Type Japanese in rōmaji: words turn into kana as you go."
                             } + " Ranks come from correct answers per minute.",
                             color = SumiSoft, fontSize = 13.sp,
@@ -125,11 +127,23 @@ fun HomeScreen(
         // Options
         Plaque(Modifier.fillMaxWidth()) {
             if (mode.isKana) {
+                Text("Script", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Mode.HIRAGANA to "ひらがな", Mode.KATAKANA to "カタカナ", Mode.BOTH to "Both").forEach { (m, label) ->
+                        Chip(label, selected = m == mode, modifier = Modifier.weight(1f)) { onModeChange(m) }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Include ゛ and ゜", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(
-                            if (mode == Mode.HIRAGANA) "が ざ だ ば ぱ rows (ga, ji, be, po…)" else "ガ ザ ダ バ パ rows (ga, ji, be, po…)",
+                            when (mode) {
+                                Mode.HIRAGANA -> "が ざ だ ば ぱ rows (ga, ji, be, po…)"
+                                Mode.KATAKANA -> "ガ ザ ダ バ パ rows (ga, ji, be, po…)"
+                                else -> "が/ガ ざ/ザ だ/ダ ば/バ ぱ/パ rows"
+                            },
                             color = SumiSoft, fontSize = 13.sp,
                         )
                     }
@@ -240,7 +254,15 @@ fun HomeScreen(
             onDismissRequest = { confirmClear = false },
             containerColor = WashiLight,
             title = { Text("Clear ${mode.title} history?", fontFamily = Serif) },
-            text = { Text("Every saved ${mode.title.lowercase()} session, its highest rank and its flashcard progress will be erased. The other modes are not affected. This can't be undone.") },
+            text = {
+                Text(
+                    if (mode == Mode.BOTH) {
+                        "Every saved mixed session and its highest rank will be erased. Flashcard progress is shared with the Hiragana and Katakana modes and is kept. This can't be undone."
+                    } else {
+                        "Every saved ${mode.title.lowercase()} session, its highest rank and its flashcard progress will be erased. The other modes keep their history. This can't be undone."
+                    }
+                )
+            },
             confirmButton = { TextButton(onClick = { confirmClear = false; onClearHistory() }) { Text("Clear", color = Shu) } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = Sumi) } },
         )
@@ -248,10 +270,16 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ModeTabs(mode: Mode, onModeChange: (Mode) -> Unit) {
+private fun ModeTabs(mode: Mode, lastKanaMode: Mode, onModeChange: (Mode) -> Unit) {
+    // Two tabs: Kana (the script is picked below) and Conversation
+    data class Tab(val glyph: String, val jp: String, val title: String, val target: Mode, val selected: Boolean)
+    val tabs = listOf(
+        Tab("あア", "かな", "Kana", lastKanaMode, mode.isKana),
+        Tab(Mode.CONVERSATION.glyph, Mode.CONVERSATION.jp, Mode.CONVERSATION.title, Mode.CONVERSATION, mode == Mode.CONVERSATION),
+    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Mode.entries.forEach { m ->
-            val selected = m == mode
+        tabs.forEach { t ->
+            val selected = t.selected
             val bg by animateColorAsState(if (selected) Shu else WashiLight, label = "tabBg")
             val fg by animateColorAsState(if (selected) WashiLight else Sumi, label = "tabFg")
             Column(
@@ -259,13 +287,13 @@ private fun ModeTabs(mode: Mode, onModeChange: (Mode) -> Unit) {
                     .weight(1f)
                     .background(bg, RoundedCornerShape(6.dp))
                     .border(1.dp, if (selected) Shu else Kin.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                    .clickable { onModeChange(m) }
+                    .clickable { if (!selected) onModeChange(t.target) }
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(m.glyph, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = fg)
-                Text(m.jp, fontFamily = Serif, fontSize = 13.sp, color = fg)
-                Text(m.title, fontSize = 11.sp, color = fg.copy(alpha = 0.8f))
+                Text(t.glyph, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = fg)
+                Text(t.jp, fontFamily = Serif, fontSize = 13.sp, color = fg)
+                Text(t.title, fontSize = 11.sp, color = fg.copy(alpha = 0.8f))
             }
         }
     }

@@ -60,11 +60,19 @@ sealed interface Screen {
 fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: VocabularyRepo) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var mode by remember { mutableStateOf(prefs.mode) }
+    var lastKanaMode by remember { mutableStateOf(prefs.kanaMode) }
     var direction by remember { mutableStateOf(prefs.direction) }
     var version by remember { mutableIntStateOf(0) } // bump to reload saved data
     val store = stores.getValue(mode)
     val history = remember(mode, version) { store.load() }
-    val boxes = remember(mode, version) { store.loadBoxes() }
+    // Kana progress belongs to the script, so the mixed mode reads both
+    val kanaStoreFor = remember(stores) {
+        { k: Kana -> if (k.char.first() in 'ァ'..'ヶ') stores.getValue(Mode.KATAKANA) else stores.getValue(Mode.HIRAGANA) }
+    }
+    val boxes = remember(mode, version) {
+        if (mode == Mode.BOTH) stores.getValue(Mode.HIRAGANA).loadBoxes() + stores.getValue(Mode.KATAKANA).loadBoxes()
+        else store.loadBoxes()
+    }
     var includeVoiced by remember(mode) { mutableStateOf(store.includeVoiced) }
 
     // Conversation vocabulary: refreshed from GitHub once per app session
@@ -130,7 +138,12 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
             when (s) {
                 Screen.Home -> HomeScreen(
                     mode = mode,
-                    onModeChange = { mode = it; prefs.mode = it },
+                    lastKanaMode = lastKanaMode,
+                    onModeChange = {
+                        mode = it
+                        prefs.mode = it
+                        if (it.isKana) { lastKanaMode = it; prefs.kanaMode = it }
+                    },
                     history = history,
                     boxes = boxes,
                     includeVoiced = includeVoiced,
@@ -151,7 +164,7 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
                 )
 
                 Screen.Practice -> if (mode.isKana) {
-                    PracticeScreen(mode = mode, store = store, includeVoiced = includeVoiced, onStop = onStop)
+                    PracticeScreen(mode = mode, storeFor = kanaStoreFor, includeVoiced = includeVoiced, onStop = onStop)
                 } else {
                     PhrasePracticeScreen(store = store, direction = direction, onStop = onStop)
                 }

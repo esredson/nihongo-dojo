@@ -40,7 +40,11 @@ object KanaSet {
 
     fun pool(mode: Mode, includeVoiced: Boolean): List<Kana> {
         val hira = if (includeVoiced) basic + voiced else basic
-        return if (mode == Mode.KATAKANA) hira.katakana() else hira
+        return when (mode) {
+            Mode.KATAKANA -> hira.katakana()
+            Mode.BOTH -> hira + hira.katakana()
+            else -> hira
+        }
     }
 
     fun next(pool: List<Kana>, current: Kana?): Kana =

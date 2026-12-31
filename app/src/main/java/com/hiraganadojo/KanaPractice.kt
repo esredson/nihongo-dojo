@@ -83,11 +83,11 @@ private data class Feedback(val ok: Boolean, val kana: Kana)
 @Composable
 fun PracticeScreen(
     mode: Mode,
-    store: HistoryStore,
+    storeFor: (Kana) -> HistoryStore,
     includeVoiced: Boolean,
     onStop: (correct: Int, wrong: Int, durationMs: Long) -> Unit,
 ) {
-    val deck = remember { Deck(store, KanaSet.pool(mode, includeVoiced)) }
+    val deck = remember { Deck(storeFor, KanaSet.pool(mode, includeVoiced)) }
     var current by remember { mutableStateOf(deck.next(null)) }
     var answer by remember { mutableStateOf("") }
     var correct by remember { mutableIntStateOf(0) }

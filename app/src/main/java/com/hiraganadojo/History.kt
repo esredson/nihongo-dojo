@@ -119,6 +119,12 @@ class AppPrefs(context: Context) {
         get() = runCatching { Mode.valueOf(prefs.getString("mode", null)!!) }.getOrDefault(Mode.HIRAGANA)
         set(value) = prefs.edit().putString("mode", value.name).apply()
 
+    /** The script chosen in the Kana tab. */
+    var kanaMode: Mode
+        get() = runCatching { Mode.valueOf(prefs.getString("kana_mode", null)!!) }.getOrDefault(Mode.HIRAGANA)
+            .takeIf { it.isKana } ?: Mode.HIRAGANA
+        set(value) = prefs.edit().putString("kana_mode", value.name).apply()
+
     var direction: Direction
         get() = runCatching { Direction.valueOf(prefs.getString("conv_dir", null)!!) }.getOrDefault(Direction.MIXED)
         set(value) = prefs.edit().putString("conv_dir", value.name).apply()

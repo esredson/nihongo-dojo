@@ -1,6 +1,9 @@
 package com.hiraganadojo
 
-/** The three practice modes. Each has its own history and flashcard progress. */
+/**
+ * Practice modes. Each has its own history and ranks. Flashcard progress belongs to
+ * the script: BOTH reads and writes the Hiragana and Katakana progress.
+ */
 enum class Mode(
     val glyph: String,
     val jp: String,
@@ -12,6 +15,7 @@ enum class Mode(
 ) {
     HIRAGANA("あ", "ひらがな", "Hiragana", "", 1.0),
     KATAKANA("ア", "カタカナ", "Katakana", "kata_", 1.0),
+    BOTH("あア", "かな", "Hiragana + Katakana", "both_", 1.0),
     CONVERSATION("話", "会話", "Conversation", "conv_", 0.25);
 
     val isKana get() = this != CONVERSATION
