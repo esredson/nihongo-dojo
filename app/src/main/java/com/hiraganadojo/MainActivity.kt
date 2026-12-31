@@ -54,6 +54,7 @@ sealed interface Screen {
     data object Home : Screen
     data object Practice : Screen
     data object Vocabulary : Screen
+    data object KanaChart : Screen
     data class Result(val session: Session, val isBest: Boolean) : Screen
 }
 
@@ -159,6 +160,7 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
                     },
                     onClearHistory = { store.clear(); version++ },
                     onShowVocabulary = { screen = Screen.Vocabulary },
+                    onShowKanaChart = { screen = Screen.KanaChart },
                 )
 
                 Screen.Practice -> if (mode.isKana) {
@@ -166,6 +168,13 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
                 } else {
                     PhrasePracticeScreen(store = store, direction = direction, onFinish = onFinish)
                 }
+
+                Screen.KanaChart -> KanaChartScreen(
+                    mode = mode,
+                    hiraganaBoxes = stores.getValue(Mode.HIRAGANA).loadBoxes(),
+                    katakanaBoxes = stores.getValue(Mode.KATAKANA).loadBoxes(),
+                    onBack = { screen = Screen.Home },
+                )
 
                 Screen.Vocabulary -> VocabularyScreen(
                     vocab = vocab,

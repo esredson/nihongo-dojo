@@ -71,6 +71,7 @@ fun HomeScreen(
     onStart: () -> Unit,
     onClearHistory: () -> Unit,
     onShowVocabulary: () -> Unit,
+    onShowKanaChart: () -> Unit,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     val best = history.best()
@@ -141,6 +142,23 @@ fun HomeScreen(
                         (if (mode == Mode.KATAKANA) "ガ, パ…" else "が, ぱ…") + ")",
                     color = SumiSoft, fontSize = 13.sp,
                 )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onShowKanaChart,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, Kin),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Sumi),
+                ) {
+                    Text(
+                        "五十音  View the " + when (mode) {
+                            Mode.KATAKANA -> "katakana"
+                            Mode.HIRAGANA -> "hiragana"
+                            else -> "syllabaries"
+                        } + "  →",
+                        fontFamily = Serif, fontSize = 15.sp,
+                    )
+                }
             } else {
                 Text("Direction", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
