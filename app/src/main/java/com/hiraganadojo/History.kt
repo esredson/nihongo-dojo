@@ -34,27 +34,49 @@ data class Session(
     val correct: Int,
     val wrong: Int,
     val durationMs: Long,
+    /** Cards cleared (kana) or phrases answered correctly (translation). */
+    val cleared: Int = correct,
+    /** Cards in the deck (kana) or words in the vocabulary (translation); 0 = unknown (old sessions). */
+    val deckSize: Int = 0,
+    /** False when the session was stopped before the deck was finished. */
+    val finished: Boolean = true,
+    /** Translation only: vocabulary words cleared. */
+    val wordsCleared: Int = 0,
 ) {
     val total get() = correct + wrong
     val minutes get() = durationMs / 60_000.0
 
     /**
-     * Correct answers per minute. Sessions shorter than 30 seconds are
-     * counted as 30 seconds, so a single lucky answer can't make you Shōgun.
+     * Cleared cards per minute (for old sessions and Translation: correct answers per minute).
+     * Sessions shorter than 30 seconds count as 30 seconds, so one lucky answer can't make you Shōgun.
      */
-    val score get() = correct / max(minutes, 0.5)
+    val score get() = cleared / max(minutes, 0.5)
     val accuracy get() = if (total == 0) 0.0 else correct.toDouble() / total
     fun rankIn(mode: Mode) = Ranks.forScore(score, mode.rankFactor)
 
     fun toJson() = JSONObject()
         .put("t", timestamp).put("c", correct).put("w", wrong).put("d", durationMs)
+        .put("cl", cleared).put("n", deckSize).put("f", finished).put("wc", wordsCleared)
 
     companion object {
-        fun fromJson(o: JSONObject) = Session(
-            o.getLong("t"), o.getInt("c"), o.getInt("w"), o.getLong("d"),
-        )
+        fun fromJson(o: JSONObject): Session {
+            val correct = o.getInt("c")
+            return Session(
+                o.getLong("t"), correct, o.getInt("w"), o.getLong("d"),
+                cleared = o.optInt("cl", correct),
+                deckSize = o.optInt("n", 0),
+                finished = o.optBoolean("f", true),
+                wordsCleared = o.optInt("wc", 0),
+            )
+        }
     }
 }
+
+/** What the score measures, for labels. */
+fun scoreLabel(mode: Mode) = if (mode == Mode.CONVERSATION) "Correct per minute" else "Cards cleared per minute"
+
+/** Best finished session (unfinished ones don't count for ranks). */
+fun List<Session>.best() = filter { it.finished }.maxByOrNull { it.score }
 
 /** Stores one mode's history on the phone (SharedPreferences, JSON). */
 class HistoryStore(context: Context, val mode: Mode) {

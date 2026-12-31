@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,10 +86,11 @@ fun PracticeScreen(
     mode: Mode,
     storeFor: (Kana) -> HistoryStore,
     includeVoiced: Boolean,
-    onStop: (correct: Int, wrong: Int, durationMs: Long) -> Unit,
+    onFinish: (Session) -> Unit,
 ) {
     val deck = remember { Deck(storeFor, KanaSet.pool(mode, includeVoiced)) }
-    var current by remember { mutableStateOf(deck.next()) }
+    var current by remember { mutableStateOf(deck.current) }
+    var progress by remember { mutableFloatStateOf(0f) }
     var answer by remember { mutableStateOf("") }
     var correct by remember { mutableIntStateOf(0) }
     var wrong by remember { mutableIntStateOf(0) }
@@ -107,7 +109,12 @@ fun PracticeScreen(
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    fun stop() = onStop(correct, wrong, clock.elapsedMs())
+    fun session(finished: Boolean) = Session(
+        System.currentTimeMillis(), correct, wrong, clock.elapsedMs(),
+        cleared = deck.cleared, deckSize = deck.size, finished = finished,
+    )
+
+    fun stop() = onFinish(session(finished = deck.finished))
     BackHandler { stop() }
 
     fun submit() {
@@ -115,11 +122,16 @@ fun PracticeScreen(
         val ok = current.accepts(answer)
         if (ok) correct++ else wrong++
         val responseMs = clock.elapsedMs() - shownAt
-        val slow = deck.record(current, ok, responseMs)
+        val slow = deck.record(ok, responseMs)
+        progress = deck.progress
         feedback = Feedback(ok, current, slow, responseMs / 1000.0)
         scope.launch {
             delay(if (!ok) 1700 else if (slow) 1200 else 650) // a little longer to learn from mistakes
-            current = deck.next()
+            if (deck.finished) {
+                onFinish(session(finished = true))
+                return@launch
+            }
+            current = deck.current
             shownAt = clock.elapsedMs()
             answer = ""
             feedback = null
@@ -154,6 +166,8 @@ fun PracticeScreen(
             Spacer(Modifier.width(10.dp))
             Tally("×", wrong, Shu)
         }
+        Spacer(Modifier.height(10.dp))
+        DeckProgressBar(progress)
 
         Spacer(Modifier.weight(0.6f))
 

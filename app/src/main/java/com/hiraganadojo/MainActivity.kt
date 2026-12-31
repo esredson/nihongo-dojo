@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
 sealed interface Screen {
     data object Home : Screen
     data object Practice : Screen
+    data object Vocabulary : Screen
     data class Result(val session: Session, val isBest: Boolean) : Screen
 }
 
@@ -75,7 +76,7 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
     }
     var includeVoiced by remember(mode) { mutableStateOf(store.includeVoiced) }
 
-    // Conversation vocabulary: refreshed from GitHub once per app session
+    // Translation vocabulary: refreshed from GitHub once per app session
     var vocab by remember { mutableStateOf(V.current) }
     var vocabNote by remember { mutableStateOf<String?>(null) }
     var vocabChecked by remember { mutableStateOf(false) }
@@ -123,16 +124,15 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
             label = "screen",
             modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(),
         ) { s ->
-            val onStop = { correct: Int, wrong: Int, durationMs: Long ->
-                if (correct + wrong == 0) {
+            val onFinish = { session: Session ->
+                if (session.correct + session.wrong == 0) {
                     version++
                     screen = Screen.Home
                 } else {
-                    val session = Session(System.currentTimeMillis(), correct, wrong, durationMs)
-                    val previousBest = history.maxOfOrNull { it.score } ?: -1.0
+                    val previousBest = history.best()?.score ?: -1.0
                     store.add(session)
                     version++
-                    screen = Screen.Result(session, session.score > previousBest)
+                    screen = Screen.Result(session, session.finished && session.score > previousBest)
                 }
             }
             when (s) {
@@ -161,13 +161,20 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
                         }
                     },
                     onClearHistory = { store.clear(); version++ },
+                    onShowVocabulary = { screen = Screen.Vocabulary },
                 )
 
                 Screen.Practice -> if (mode.isKana) {
-                    PracticeScreen(mode = mode, storeFor = kanaStoreFor, includeVoiced = includeVoiced, onStop = onStop)
+                    PracticeScreen(mode = mode, storeFor = kanaStoreFor, includeVoiced = includeVoiced, onFinish = onFinish)
                 } else {
-                    PhrasePracticeScreen(store = store, direction = direction, onStop = onStop)
+                    PhrasePracticeScreen(store = store, direction = direction, onFinish = onFinish)
                 }
+
+                Screen.Vocabulary -> VocabularyScreen(
+                    vocab = vocab,
+                    boxes = stores.getValue(Mode.CONVERSATION).loadBoxes(),
+                    onBack = { screen = Screen.Home },
+                )
 
                 is Screen.Result -> ResultScreen(
                     mode = mode,

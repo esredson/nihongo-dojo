@@ -16,7 +16,8 @@ enum class Mode(
     HIRAGANA("あ", "ひらがな", "Hiragana", "", 1.0),
     KATAKANA("ア", "カタカナ", "Katakana", "kata_", 1.0),
     BOTH("あア", "かな", "Hiragana + Katakana", "both_", 1.0),
-    CONVERSATION("話", "会話", "Conversation", "conv_", 0.25);
+    // Shown as "Translation"; the enum name and storage prefix stay so saved data is kept
+    CONVERSATION("訳", "翻訳", "Translation", "conv_", 0.25);
 
     val isKana get() = this != CONVERSATION
 }

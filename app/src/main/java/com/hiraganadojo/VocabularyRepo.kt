@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Where the Conversation vocabulary comes from, best first:
+ * Where the Translation vocabulary comes from, best first:
  *  1. the live file on GitHub (branch knowledge-live, published only after tests pass),
  *  2. the last downloaded copy saved on the phone,
  *  3. the copy built into the app.

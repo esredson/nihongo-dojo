@@ -6,10 +6,16 @@ circle around each character, and red hanko seals for your rank.
 
 ## Modes
 
+Practice works like a deck of cards: every item once, and the session ends when
+the deck is cleared (a thin bar shows progress). A missed card goes back 3 cards
+ahead and needs two correct answers; a correct but slow card goes back once. The
+deck never grows, the bar just stalls. Ranks come from cards cleared per minute;
+stopping early saves an unfinished session that doesn't count for your best rank.
+
 Each mode has its own history, ranks and flashcard progress.
 
 - **あ Hiragana** and **ア Katakana**: read a character, type its sound.
-- **話 Conversation**: translate generated phrases, Japanese → English or
+- **訳 Translation**: translate generated phrases, Japanese → English or
   English → Japanese (or both, mixed). Type Japanese in rōmaji: each word turns
   into kana when you press space (loanwords like ラーメン come out in katakana).
   Phrases are built from a small vocabulary (`Phrases.kt`, object `V`) by

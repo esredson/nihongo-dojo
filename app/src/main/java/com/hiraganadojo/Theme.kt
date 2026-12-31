@@ -18,7 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -222,5 +226,24 @@ fun SectionTitle(jp: String, en: String, modifier: Modifier = Modifier) {
         Text(jp, color = Shu, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.size(8.dp))
         Text(en, color = SumiSoft, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Thin progress bar for a deck: a gold track with a vermilion fill. */
+@Composable
+fun DeckProgressBar(progress: Float, modifier: Modifier = Modifier) {
+    val p by animateFloatAsState(progress.coerceIn(0f, 1f), animationSpec = tween(400), label = "deck")
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .background(Kin.copy(alpha = 0.25f), RoundedCornerShape(50)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(p)
+                .fillMaxHeight()
+                .background(Shu, RoundedCornerShape(50)),
+        )
     }
 }

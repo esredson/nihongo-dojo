@@ -12,160 +12,205 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * The order cards come in: rounds of a shuffled queue.
+ * A fixed deck of cards, like a real one: every item once, and it never grows.
  *
- *  - Each round contains every item once, in random order, so nothing repeats by chance.
- *  - Weak items (level 0–1) appear twice in a round, spread apart. Mastered items
- *    (level 4) sit out about every other round.
- *  - In the first round of a session, weak items from earlier sessions come early.
- *  - A missed item is put back 3 cards later and again about 9 cards later.
- *  - The same item never appears twice in a row, even across rounds.
+ *  - A missed card goes back 3 cards ahead and now needs two correct answers
+ *    (the second check comes about 8 cards later).
+ *  - A correct but slow card goes back about 6 cards ahead once; the next correct answer clears it.
+ *  - Weak items from earlier sessions start in the first third and also need two correct answers.
+ *  - The progress bar counts cleared cards, so it stalls (never grows) while a card is retried.
  */
-class RoundQueue<T>(private val items: () -> List<T>, private val level: (T) -> Int) {
-    private val queue = ArrayList<T>()
-    private var rounds = 0
-    private var last: T? = null
+class CardDeck<T>(items: List<T>, weak: (T) -> Boolean) {
 
-    fun next(): T {
-        if (queue.isEmpty()) buildRound()
-        val i = if (queue.size > 1 && queue[0] == last) queue.indexOfFirst { it != last }.coerceAtLeast(0) else 0
-        return queue.removeAt(i).also { last = it }
-    }
+    private class Card<T>(val item: T, var needs: Int, var slowUsed: Boolean = false)
 
-    /** Puts [item] back so it comes after the given numbers of other cards (e.g. 3 and 9). */
-    fun putBack(item: T, vararg after: Int) {
-        queue.removeAll { it == item }
-        after.sorted().forEach { n -> queue.add(min(n, queue.size), item) }
-    }
+    enum class Outcome { CLEARED, AGAIN_LATER, RETRY }
 
-    private fun buildRound() {
-        val all = items()
-        val firstRound = rounds == 0
-        val keyed = mutableListOf<Pair<Double, T>>()
-        all.forEach { t ->
-            val lv = level(t)
-            when {
-                lv <= 1 -> {
-                    // twice: once early, once late; very early in the first round of a session
-                    keyed += Random.nextDouble() * (if (firstRound) 0.3 else 0.5) to t
-                    keyed += (0.5 + Random.nextDouble() * 0.5) to t
-                }
-                lv >= Deck.MAX_BOX && !firstRound && Random.nextBoolean() -> Unit // sits out this round
-                else -> keyed += Random.nextDouble() to t
-            }
-        }
-        val list = keyed.sortedBy { it.first }.map { it.second }.toMutableList()
-        if (list.isEmpty()) list += all.shuffled()
-        // no neighbours that are the same item (also against the last card shown)
-        for (i in list.indices) {
-            val prev = if (i == 0) last else list[i - 1]
-            if (list[i] == prev) {
-                val j = (i + 1 until list.size).firstOrNull { list[it] != prev && (i == 0 || list[it] != list[i - 1]) }
-                if (j != null) list[i] = list[j].also { list[j] = list[i] }
-            }
+    private val queue = ArrayList<Card<T>>()
+    val size = items.size
+    var cleared = 0
+        private set
+
+    init {
+        val (weakItems, rest) = items.shuffled().partition(weak)
+        val list = rest.map { Card(it, 1) }.toMutableList()
+        weakItems.forEach { item ->
+            val firstThird = max(1, list.size / 3)
+            list.add(min(Random.nextInt(firstThird + 1), list.size), Card(item, 2))
         }
         queue.addAll(list)
-        rounds++
+    }
+
+    val finished get() = queue.isEmpty()
+    val current: T get() = queue.first().item
+    val progress get() = if (size == 0) 1f else cleared.toFloat() / size
+
+    fun answer(correct: Boolean, slow: Boolean): Outcome {
+        val card = queue.removeAt(0)
+        return when {
+            !correct -> {
+                card.needs = 2
+                put(card, MISS_GAP)
+                Outcome.RETRY
+            }
+            slow && !card.slowUsed -> {
+                card.slowUsed = true
+                put(card, SLOW_GAP)
+                Outcome.AGAIN_LATER
+            }
+            else -> {
+                card.needs--
+                if (card.needs <= 0) {
+                    cleared++
+                    Outcome.CLEARED
+                } else {
+                    put(card, CHECK_GAP)
+                    Outcome.AGAIN_LATER
+                }
+            }
+        }
+    }
+
+    private fun put(card: Card<T>, after: Int) = queue.add(min(after, queue.size), card)
+
+    companion object {
+        const val MISS_GAP = 3
+        const val SLOW_GAP = 6
+        const val CHECK_GAP = 8
     }
 }
 
 /**
- * Kana flashcards. Each character has a level from 0 (struggling) to 4 (mastered):
- *  - wrong → level 0, back after 3 cards and again after about 9;
- *  - right but slow → level unchanged, back once after about 6 cards;
- *  - right and quick → up one level.
+ * Kana session: a [CardDeck] of every character, plus the saved levels (0–4) per character.
+ *  - wrong → level 0; right and quick → up one level; right but slow → level unchanged.
  * "Slow" is relative to your own pace this session (about twice your usual time, at least 3 s).
  * Levels are saved per script, so the mixed mode shares progress with Hiragana / Katakana.
  */
-class Deck(private val storeFor: (Kana) -> HistoryStore, private val pool: List<Kana>) {
+class Deck(private val storeFor: (Kana) -> HistoryStore, pool: List<Kana>) {
 
     private val maps = LinkedHashMap<HistoryStore, MutableMap<String, Int>>().also { m ->
         pool.forEach { k -> storeFor(k).let { st -> if (st !in m) m[st] = st.loadBoxes().toMutableMap() } }
     }
-    private val queue = RoundQueue({ pool }, ::box)
-    private val quickTimes = mutableListOf<Long>()
+    private val deck = CardDeck(pool) { k -> (maps.getValue(storeFor(k))[k.char] ?: NEW_BOX) <= 1 }
+    private val answerTimes = mutableListOf<Long>()
+
+    val size get() = deck.size
+    val cleared get() = deck.cleared
+    val finished get() = deck.finished
+    val progress get() = deck.progress
+    val current: Kana get() = deck.current
 
     fun box(k: Kana): Int = maps.getValue(storeFor(k))[k.char] ?: NEW_BOX
 
     /** The time above which a correct answer counts as slow. */
     fun slowAfterMs(): Long {
-        if (quickTimes.size < 5) return 5000
-        val sorted = quickTimes.sorted()
+        if (answerTimes.size < 5) return 5000
+        val sorted = answerTimes.sorted()
         return max(3000L, (sorted[sorted.size / 2] * 2.0).toLong())
     }
 
-    /** Records an answer; returns true if it was correct but slow. */
-    fun record(k: Kana, correct: Boolean, responseMs: Long): Boolean {
+    /** Records an answer to the current card; returns true if it was correct but slow. */
+    fun record(correct: Boolean, responseMs: Long): Boolean {
+        val k = deck.current
         val st = storeFor(k)
         val m = maps.getValue(st)
-        var slow = false
-        if (!correct) {
-            m[k.char] = 0
-            queue.putBack(k, RETRY_AFTER, RETRY_AGAIN)
-        } else {
-            slow = responseMs > slowAfterMs()
-            if (slow) {
-                queue.putBack(k, SLOW_RETRY)
-            } else {
-                m[k.char] = min(box(k) + 1, MAX_BOX)
-            }
-            quickTimes += responseMs
+        val slow = correct && responseMs > slowAfterMs()
+        when {
+            !correct -> m[k.char] = 0
+            !slow -> m[k.char] = min(box(k) + 1, MAX_BOX)
         }
+        if (correct) answerTimes += responseMs
         st.saveBoxes(m)
+        deck.answer(correct, slow)
         return slow
     }
-
-    fun next(): Kana = queue.next()
 
     companion object {
         const val MAX_BOX = 4
         const val NEW_BOX = 2
-        const val RETRY_AFTER = 3
-        const val RETRY_AGAIN = 9
-        const val SLOW_RETRY = 6
     }
 }
 
 /**
- * Conversation flashcards: every vocabulary word has a level. Phrases are built around
- * words taken from a [RoundQueue] of all words, so every word gets its turn and weak
- * words come twice per round. A missed phrase comes back after 3 cards and again after about 9.
+ * Translation session: the deck is every vocabulary word.
+ *  - Each phrase is built around the next word not yet cleared.
+ *  - A correct answer clears every word in the phrase (common words clear quickly).
+ *  - A missed phrase comes back after 3 cards; its words then need two correct answers,
+ *    and its main word returns about 8 cards later in a different phrase.
+ *  - The session ends when every word is cleared.
  */
 class PhraseDeck(private val store: HistoryStore, private val direction: Direction) {
 
-    data class Card(val phrase: Phrase, val toJapanese: Boolean)
+    data class Card(val phrase: Phrase, val toJapanese: Boolean, val focus: Word?)
 
     private val boxes: MutableMap<String, Int> = store.loadBoxes().toMutableMap()
+    private val needs = HashMap<String, Int>()
+    private val order = ArrayList<Word>()
     private val retry = mutableListOf<Pair<Card, Int>>()
-    private val words = RoundQueue({ V.studied }, ::box)
+
+    val size = V.studied.size
+    val cleared get() = size - needs.size
+    val progress get() = if (size == 0) 1f else cleared.toFloat() / size
+    val finished get() = needs.isEmpty() && retry.isEmpty()
+
+    init {
+        val (weak, rest) = V.studied.shuffled().partition { w -> boxes[w.id]?.let { it <= 1 } == true }
+        order.addAll(rest)
+        rest.forEach { needs[it.id] = 1 }
+        weak.forEach { w ->
+            order.add(min(Random.nextInt(max(1, order.size / 3) + 1), order.size), w)
+            needs[w.id] = 2
+        }
+    }
 
     private fun box(w: Word) = boxes[w.id] ?: Deck.NEW_BOX
 
     private fun studied(card: Card) = card.phrase.words.filter { it in V.studied }.distinct()
 
+    private fun moveBack(w: Word?) {
+        if (w == null || w.id !in needs) return
+        order.remove(w)
+        order.add(min(CardDeck.CHECK_GAP, order.size), w)
+    }
+
     fun record(card: Card, verdict: Verdict) {
-        studied(card).forEach { w ->
+        val words = studied(card)
+        words.forEach { w ->
             boxes[w.id] = if (verdict == Verdict.WRONG) maxOf(0, box(w) - 1) else minOf(box(w) + 1, Deck.MAX_BOX)
         }
         store.saveBoxes(boxes)
         if (verdict == Verdict.WRONG) {
+            words.forEach { w -> if (w.id in needs) needs[w.id] = 2 }
             retry.removeAll { it.first.phrase.jp == card.phrase.jp }
-            retry.add(card to Deck.RETRY_AFTER)
-            retry.add(card to Deck.RETRY_AGAIN)
+            retry.add(card to CardDeck.MISS_GAP)
+        } else {
+            words.forEach { w ->
+                val n = needs[w.id] ?: return@forEach
+                if (n <= 1) {
+                    needs.remove(w.id)
+                    order.remove(w)
+                } else {
+                    needs[w.id] = n - 1
+                }
+            }
         }
+        moveBack(card.focus)
     }
 
-    fun next(previous: Card?): Card {
-        // 1. A missed phrase whose turn has come
+    /** The next card, or null when the deck is finished. */
+    fun next(previous: Card?): Card? {
+        // 1. A missed phrase whose turn has come (or any left, once every word is cleared)
         for (i in retry.indices) retry[i] = retry[i].first to retry[i].second - 1
         val due = retry.firstOrNull { it.second < 0 && it.first.phrase.jp != previous?.phrase?.jp }
+            ?: if (order.isEmpty()) retry.minByOrNull { it.second } else null
         if (due != null) {
             retry.remove(due)
             return due.first
         }
+        if (order.isEmpty()) return null
 
-        // 2. A new phrase around the next word in the queue
-        val focus = words.next()
+        // 2. A new phrase around the next word not yet cleared
+        val focus = order.first()
         var phrase = PhraseGenerator.generate(focus)
         repeat(12) {
             if (focus in phrase.words && phrase.jp != previous?.phrase?.jp) return@repeat
@@ -176,7 +221,7 @@ class PhraseDeck(private val store: HistoryStore, private val direction: Directi
             Direction.EN_TO_JP -> true
             Direction.MIXED -> Random.nextBoolean()
         }
-        return Card(phrase, toJapanese)
+        return Card(phrase, toJapanese, focus)
     }
 }
 

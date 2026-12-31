@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,10 +75,12 @@ private data class PhraseFeedback(
 fun PhrasePracticeScreen(
     store: HistoryStore,
     direction: Direction,
-    onStop: (correct: Int, wrong: Int, durationMs: Long) -> Unit,
+    onFinish: (Session) -> Unit,
 ) {
     val deck = remember { PhraseDeck(store, direction) }
-    var card by remember { mutableStateOf(deck.next(null)) }
+    var card by remember { mutableStateOf(deck.next(null)!!) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var done by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(TextFieldValue("")) }
     var correct by remember { mutableIntStateOf(0) }
     var wrong by remember { mutableIntStateOf(0) }
@@ -97,7 +100,12 @@ fun PhrasePracticeScreen(
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    fun stop() = onStop(correct, wrong, clock.elapsedMs())
+    fun session(finished: Boolean) = Session(
+        System.currentTimeMillis(), correct, wrong, clock.elapsedMs(),
+        cleared = correct, deckSize = deck.size, finished = finished, wordsCleared = deck.cleared,
+    )
+
+    fun stop() = onFinish(session(finished = deck.finished))
     BackHandler { stop() }
 
     fun submit(reveal: Boolean) {
@@ -113,6 +121,8 @@ fun PhrasePracticeScreen(
         val verdict = check.verdict
         if (verdict == Verdict.WRONG) wrong++ else correct++
         deck.record(card, verdict)
+        progress = deck.progress
+        done = deck.finished
         val f = PhraseFeedback(verdict, check.note, answer, reveal, card)
         feedback = f
         lastFeedback = f
@@ -120,7 +130,12 @@ fun PhrasePracticeScreen(
     }
 
     fun next() {
-        card = deck.next(card)
+        val n = deck.next(card)
+        if (n == null) {
+            onFinish(session(finished = true))
+            return
+        }
+        card = n
         field = TextFieldValue("")
         feedback = null
         showRomaji = false
@@ -144,6 +159,8 @@ fun PhrasePracticeScreen(
             Spacer(Modifier.width(10.dp))
             Tally("×", wrong, Shu)
         }
+        Spacer(Modifier.height(10.dp))
+        DeckProgressBar(progress)
 
         Spacer(Modifier.height(18.dp))
 
@@ -281,7 +298,12 @@ fun PhrasePracticeScreen(
                     modifier = Modifier.weight(2.2f).height(56.dp),
                     shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Shu, contentColor = WashiLight),
-                ) { Text("次へ  Next  →", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                ) {
+                    Text(
+                        if (done) "結果  Results  →" else "次へ  Next  →",
+                        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(90.dp))

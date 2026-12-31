@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "version": 1,
- "about": "Vocabulary for Nihongo Dojo's Conversation mode. Edit, push to main; GitHub tests it and publishes it to the knowledge-live branch, which the app downloads. Fields: id (stable, keeps flashcard progress), kana, romaji, kind (FUNCTION, NUMBER, GREETING, ADJ, PERSON, JOB, FOOD, COUNTRY, PLACE, THING, NAME), en (meanings, first = main), optional: alts (other romaji spellings), tags (ADJ: person/food/thing; NUMBER: hour), countable (FOOD), plural (THING), nat (COUNTRY nationality), hourKana/hourRomaji (NUMBER read differently before ji, e.g. yo-ji).",
+ "about": "Vocabulary for Nihongo Dojo's Translation mode. Edit, push to main; GitHub tests it and publishes it to the knowledge-live branch, which the app downloads. Fields: id (stable, keeps flashcard progress), kana, romaji, kind (FUNCTION, NUMBER, GREETING, ADJ, PERSON, JOB, FOOD, COUNTRY, PLACE, THING, NAME), en (meanings, first = main), optional: alts (other romaji spellings), tags (ADJ: person/food/thing; NUMBER: hour), countable (FOOD), plural (THING), nat (COUNTRY nationality), hourKana/hourRomaji (NUMBER read differently before ji, e.g. yo-ji).",
  "words": [
   {"id": "kore", "kana": "これ", "romaji": "kore", "kind": "FUNCTION", "en": ["this"]},
   {"id": "wa", "kana": "は", "romaji": "wa", "kind": "FUNCTION", "en": ["(topic marker)"]},

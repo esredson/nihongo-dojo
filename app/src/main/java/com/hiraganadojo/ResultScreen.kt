@@ -109,6 +109,21 @@ fun ResultScreen(
         Spacer(Modifier.height(16.dp))
         Text(rank.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 30.sp)
         Text(rank.meaning, color = SumiSoft, fontSize = 16.sp)
+        if (!session.finished) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                if (mode == Mode.CONVERSATION) "Unfinished · ${session.wordsCleared} of ${session.deckSize} words cleared"
+                else "Unfinished · ${session.cleared} of ${session.deckSize} cards cleared",
+                color = SumiSoft, fontFamily = Serif, fontSize = 15.sp, textAlign = TextAlign.Center,
+            )
+            Text("Unfinished decks don't count for your best rank.", color = SumiSoft, fontSize = 12.sp, textAlign = TextAlign.Center)
+        } else {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                if (mode == Mode.CONVERSATION) "✓ All ${session.deckSize} words cleared" else "✓ Deck complete · ${session.deckSize} cards",
+                color = Matcha, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+            )
+        }
         if (isBest) {
             Spacer(Modifier.height(10.dp))
             Text(
@@ -119,7 +134,7 @@ fun ResultScreen(
 
         Spacer(Modifier.height(24.dp))
         Plaque(Modifier.fillMaxWidth()) {
-            Stat("Correct per minute", "%.1f".format(session.score), Shu)
+            Stat(scoreLabel(mode), "%.1f".format(session.score), Shu)
             Stat("Correct", "${session.correct}", Matcha)
             Stat("Wrong", "${session.wrong}", Shu)
             Stat("Accuracy", "%.0f%%".format(session.accuracy * 100), Sumi)

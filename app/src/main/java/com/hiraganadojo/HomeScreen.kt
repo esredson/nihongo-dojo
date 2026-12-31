@@ -20,7 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -70,9 +72,10 @@ fun HomeScreen(
     checking: Boolean,
     onStart: () -> Unit,
     onClearHistory: () -> Unit,
+    onShowVocabulary: () -> Unit,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
-    val best = history.maxByOrNull { it.score }
+    val best = history.best()
 
     Column(
         Modifier
@@ -113,8 +116,8 @@ fun HomeScreen(
                                 Mode.HIRAGANA -> "Read each hiragana and type its sound."
                                 Mode.KATAKANA -> "Read each katakana and type its sound."
                                 Mode.BOTH -> "Hiragana and katakana, mixed at random. Type each sound."
-                                Mode.CONVERSATION -> "Translate short phrases both ways. Type Japanese in rōmaji: words turn into kana as you go."
-                            } + " Ranks come from correct answers per minute.",
+                                Mode.CONVERSATION -> "Translate short phrases both ways. Type Japanese in rōmaji: words turn into kana as you go. The session ends when every word has been cleared."
+                            } + if (mode.isKana) " The session ends when the deck is cleared." else "",
                             color = SumiSoft, fontSize = 13.sp,
                         )
                     }
@@ -165,11 +168,19 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("${vocab.studied.size} words · word list v${vocab.version} · endless phrases", color = SumiSoft, fontSize = 13.sp)
+                Text("${vocab.studied.size} words · word list v${vocab.version}", color = SumiSoft, fontSize = 13.sp)
                 when {
                     checking -> Text("Checking for new words…", color = Kin, fontSize = 13.sp)
                     vocabNote != null -> Text(vocabNote, color = if (vocabNote.startsWith("✨")) Matcha else SumiSoft, fontSize = 13.sp)
                 }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onShowVocabulary,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, Kin),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Sumi),
+                ) { Text("単語帳  View all ${vocab.studied.size} words  →", fontFamily = Serif, fontSize = 15.sp) }
             }
         }
 
@@ -271,7 +282,7 @@ fun HomeScreen(
 
 @Composable
 private fun ModeTabs(mode: Mode, lastKanaMode: Mode, onModeChange: (Mode) -> Unit) {
-    // Two tabs: Kana (the script is picked below) and Conversation
+    // Two tabs: Kana (the script is picked below) and Translation
     data class Tab(val glyph: String, val jp: String, val title: String, val target: Mode, val selected: Boolean)
     val tabs = listOf(
         Tab("あア", "かな", "Kana", lastKanaMode, mode.isKana),
@@ -339,7 +350,10 @@ private fun SessionRow(s: Session, mode: Mode) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(rank.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(fmt.format(Date(s.timestamp)), color = SumiSoft, fontSize = 12.sp)
+            Text(
+                fmt.format(Date(s.timestamp)) + if (s.finished) "" else " · unfinished",
+                color = SumiSoft, fontSize = 12.sp,
+            )
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("%.1f /min".format(s.score), fontFamily = Serif, fontWeight = FontWeight.Bold, color = Shu)
@@ -414,7 +428,12 @@ fun HistoryChart(history: List<Session>, mode: Mode) {
             val c = Offset(x(i), y(s.score))
             val r = (if (isLast) 7f else 4.5f).dp.toPx()
             drawCircle(WashiLight, radius = r, center = c)
-            drawCircle(if (isLast) Sumi else Shu, radius = r, center = c, style = Stroke(width = 2.dp.toPx()))
+            val ring = when {
+                !s.finished -> SumiSoft.copy(alpha = 0.6f)
+                isLast -> Sumi
+                else -> Shu
+            }
+            drawCircle(ring, radius = r, center = c, style = Stroke(width = 2.dp.toPx()))
         }
 
         val first = measurer.measure("#$firstIndex", labelStyle)
@@ -425,7 +444,7 @@ fun HistoryChart(history: List<Session>, mode: Mode) {
         }
     }
     Text(
-        "Correct answers per minute, last ${points.size} sessions",
+        "${scoreLabel(mode)}, last ${points.size} sessions" + if (points.any { !it.finished }) " · grey = unfinished" else "",
         color = SumiSoft, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
     )
 }
