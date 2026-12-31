@@ -48,7 +48,7 @@ Each mode has its own history, ranks and flashcard progress.
 | Shōgun (Supreme general) | 将軍 | 28+ |
 
 Accepted alternatives: `si/shi`, `ti/chi`, `tu/tsu`, `hu/fu`, `zi/ji`, `o/wo`, `nn/n`, `di/du` for ぢ/づ.
-A switch on the home screen adds the ゛/゜ characters (が, ぱ…).
+The ゛/゜ characters (が, ぱ…) are always included.
 
 ## Build without a computer (GitHub Actions)
 

@@ -128,9 +128,6 @@ class HistoryStore(context: Context, val mode: Mode) {
         prefs.edit().putString(p + "sessions", arr.toString()).apply()
     }
 
-    var includeVoiced: Boolean
-        get() = prefs.getBoolean(p + "voiced", false)
-        set(value) = prefs.edit().putBoolean(p + "voiced", value).apply()
 }
 
 /** App-wide settings. */

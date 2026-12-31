@@ -86,10 +86,9 @@ private data class Feedback(val ok: Boolean, val kana: Kana, val slow: Boolean =
 fun PracticeScreen(
     mode: Mode,
     storeFor: (Kana) -> HistoryStore,
-    includeVoiced: Boolean,
     onFinish: (Session) -> Unit,
 ) {
-    val deck = remember { Deck(storeFor, KanaSet.pool(mode, includeVoiced)) }
+    val deck = remember { Deck(storeFor, KanaSet.pool(mode)) }
     var current by remember { mutableStateOf(deck.current) }
     var progress by remember { mutableFloatStateOf(0f) }
     var answer by remember { mutableStateOf("") }

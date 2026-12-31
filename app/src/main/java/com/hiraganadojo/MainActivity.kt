@@ -74,7 +74,6 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
         if (mode == Mode.BOTH) stores.getValue(Mode.HIRAGANA).loadBoxes() + stores.getValue(Mode.KATAKANA).loadBoxes()
         else store.loadBoxes()
     }
-    var includeVoiced by remember(mode) { mutableStateOf(store.includeVoiced) }
 
     // Translation vocabulary: refreshed from GitHub once per app session
     var vocab by remember { mutableStateOf(V.current) }
@@ -146,8 +145,6 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
                     },
                     history = history,
                     boxes = boxes,
-                    includeVoiced = includeVoiced,
-                    onToggleVoiced = { includeVoiced = it; store.includeVoiced = it },
                     direction = direction,
                     onDirectionChange = { direction = it; prefs.direction = it },
                     vocab = vocab,
@@ -165,7 +162,7 @@ fun DojoApp(prefs: AppPrefs, stores: Map<Mode, HistoryStore>, vocabRepo: Vocabul
                 )
 
                 Screen.Practice -> if (mode.isKana) {
-                    PracticeScreen(mode = mode, storeFor = kanaStoreFor, includeVoiced = includeVoiced, onFinish = onFinish)
+                    PracticeScreen(mode = mode, storeFor = kanaStoreFor, onFinish = onFinish)
                 } else {
                     PhrasePracticeScreen(store = store, direction = direction, onFinish = onFinish)
                 }

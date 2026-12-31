@@ -38,8 +38,9 @@ object KanaSet {
 
     private fun List<Kana>.katakana() = map { it.copy(char = Romaji.toKatakana(it.char)) }
 
-    fun pool(mode: Mode, includeVoiced: Boolean): List<Kana> {
-        val hira = if (includeVoiced) basic + voiced else basic
+    /** Every character of the mode, always with ゛ and ゜ (が, ぱ…). */
+    fun pool(mode: Mode): List<Kana> {
+        val hira = basic + voiced
         return when (mode) {
             Mode.KATAKANA -> hira.katakana()
             Mode.BOTH -> hira + hira.katakana()

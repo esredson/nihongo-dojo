@@ -63,8 +63,6 @@ fun HomeScreen(
     onModeChange: (Mode) -> Unit,
     history: List<Session>,
     boxes: Map<String, Int>,
-    includeVoiced: Boolean,
-    onToggleVoiced: (Boolean) -> Unit,
     direction: Direction,
     onDirectionChange: (Direction) -> Unit,
     vocab: Vocabulary,
@@ -137,28 +135,12 @@ fun HomeScreen(
                         Chip(label, selected = m == mode, modifier = Modifier.weight(1f)) { onModeChange(m) }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Include ゛ and ゜", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(
-                            when (mode) {
-                                Mode.HIRAGANA -> "が ざ だ ば ぱ rows (ga, ji, be, po…)"
-                                Mode.KATAKANA -> "ガ ザ ダ バ パ rows (ga, ji, be, po…)"
-                                else -> "が/ガ ざ/ザ だ/ダ ば/バ ぱ/パ rows"
-                            },
-                            color = SumiSoft, fontSize = 13.sp,
-                        )
-                    }
-                    Switch(
-                        checked = includeVoiced,
-                        onCheckedChange = onToggleVoiced,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = WashiLight, checkedTrackColor = Shu,
-                            uncheckedThumbColor = SumiSoft, uncheckedTrackColor = WashiDeep, uncheckedBorderColor = SumiSoft,
-                        ),
-                    )
-                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "${KanaSet.pool(mode).size} characters, including ゛ and ゜ (" +
+                        (if (mode == Mode.KATAKANA) "ガ, パ…" else "が, ぱ…") + ")",
+                    color = SumiSoft, fontSize = 13.sp,
+                )
             } else {
                 Text("Direction", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
@@ -208,7 +190,7 @@ fun HomeScreen(
                 SectionTitle("復習", "To review")
                 Spacer(Modifier.height(10.dp))
                 if (mode.isKana) {
-                    val allKana = KanaSet.pool(mode, includeVoiced)
+                    val allKana = KanaSet.pool(mode)
                     val weak = allKana.filter { (boxes[it.char] ?: Deck.NEW_BOX) <= 1 }.sortedBy { boxes[it.char] ?: Deck.NEW_BOX }
                     val mastered = allKana.count { (boxes[it.char] ?: Deck.NEW_BOX) >= Deck.MAX_BOX }
                     if (weak.isEmpty()) {
